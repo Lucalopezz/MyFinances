@@ -4,6 +4,7 @@ import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTransition } from "react";
 import toast from "react-hot-toast";
+import { resolveClientErrorMessage } from "@/lib/action-result";
 
 interface DeleteButtonProps {
   id?: string;
@@ -23,7 +24,11 @@ export function DeleteButton({ id, deleteAction }: DeleteButtonProps) {
         await toast.promise(deleteAction(id), {
           loading: "Excluindo item...",
           success: "Item excluído com sucesso!",
-          error: (err) => err.message || "Falha ao excluir item",
+          error: (err) =>
+            resolveClientErrorMessage(
+              err,
+              "Não foi possível excluir o item. Tente novamente.",
+            ),
         });
       } catch (error) {
         console.error("Erro ao excluir:", error);

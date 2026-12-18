@@ -16,6 +16,7 @@ import { unstable_noStore as noStore } from "next/cache";
 import {
   createApiError,
   createRequestError,
+  createSessionExpiredError,
 } from "@/lib/api-error";
 
 export async function createFixedExpense(
@@ -25,7 +26,7 @@ export async function createFixedExpense(
   const backendUrl = getServerBackendUrl();
 
   if (!token) {
-    throw new Error("Sua sessão expirou. Entre novamente.");
+    throw createSessionExpiredError();
   }
 
   try {
@@ -59,7 +60,7 @@ export async function getFixedExpenses(): Promise<FixedExpense[]> {
   const backendUrl = getServerBackendUrl();
 
   if (!token) {
-    throw new Error("Sua sessão expirou. Entre novamente.");
+    throw createSessionExpiredError();
   }
 
   try {
@@ -128,7 +129,7 @@ export async function updateFixedExpense(
   const backendUrl = getServerBackendUrl();
 
   if (!token) {
-    throw new Error("Sua sessão expirou. Entre novamente.");
+    throw createSessionExpiredError();
   }
 
   try {
@@ -161,7 +162,7 @@ export async function deleteFixedExpense(
   const token = await getServerToken();
   const backendUrl = getServerBackendUrl();
 
-  if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
+  if (!token) throw createSessionExpiredError();
 
   try {
     const response = await backendFetch(`${backendUrl}/fixed-expenses/${id}`, {
@@ -192,28 +193,38 @@ export async function markFixedExpenseAsPaid(
   const backendUrl = getServerBackendUrl();
 
   if (!token) {
-    throw new Error("Sua sessão expirou. Entre novamente.");
+    throw createSessionExpiredError();
   }
 
-  const response = await backendFetch(`${backendUrl}/fixed-expenses/${id}/payment`, {
-    method: "PATCH",
-    headers: createJsonHeaders(token),
-    body: JSON.stringify({
-      isPaid,
-    }),
-  });
+  try {
+    const response = await backendFetch(
+      `${backendUrl}/fixed-expenses/${id}/payment`,
+      {
+        method: "PATCH",
+        headers: createJsonHeaders(token),
+        body: JSON.stringify({
+          isPaid,
+        }),
+      },
+    );
 
-  if (!response.ok)
-    throw await createApiError(response, {
+    if (!response.ok)
+      throw await createApiError(response, {
+        context: `PATCH /fixed-expenses/${id}/payment`,
+        fallback:
+          response.status === 409
+            ? "Esta despesa já foi paga neste ciclo."
+            : "Não foi possível atualizar o pagamento da despesa fixa.",
+      });
+
+    const data = await response.json();
+    return normalizePaymentResult(data);
+  } catch (error) {
+    throw createRequestError(error, {
       context: `PATCH /fixed-expenses/${id}/payment`,
-      fallback:
-        response.status === 409
-          ? "Esta despesa já foi paga neste ciclo."
-          : "Não foi possível atualizar o pagamento da despesa fixa.",
+      fallback: "Não foi possível atualizar o pagamento da despesa fixa.",
     });
-
-  const data = await response.json();
-  return normalizePaymentResult(data);
+  }
 }
 
 function normalizePaymentResult(data: unknown): FixedExpensePaymentResult {
