@@ -8,9 +8,15 @@ import {
   revalidateTag,
   unstable_noStore as noStore,
 } from "next/cache";
-import { createApiError, createRequestError } from "@/lib/api-error";
+import {
+  createApiError,
+  createRequestError,
+  createSessionExpiredError,
+} from "@/lib/api-error";
 import { createJsonHeaders, getServerBackendUrl } from "@/lib/backend";
 import { getServerToken } from "@/lib/serverAuth";
+import type { ActionResult } from "@/lib/action-result";
+import { runServerAction } from "@/lib/server-action";
 import type { DebitCard, DebitCardInput } from "@/models/card.model";
 
 async function request<T>(
@@ -20,7 +26,7 @@ async function request<T>(
 ): Promise<T> {
   noStore();
   const token = await getServerToken();
-  if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
+  if (!token) throw createSessionExpiredError();
   const context = `${method} /debit-cards${path}`;
   const fallback =
     "Não foi possível atualizar o cartão de débito. Tente novamente.";
@@ -59,30 +65,65 @@ export async function getDebitCards() {
   return request<DebitCard[]>("");
 }
 
-export async function createDebitCard(input: DebitCardInput) {
-  const result = await request<DebitCard>("", "POST", input);
-  refresh();
-  return result;
+export async function getDebitCardsAction(): Promise<ActionResult<DebitCard[]>> {
+  return runServerAction(() => getDebitCards(), {
+    context: "GET /debit-cards",
+    fallback: "Não foi possível carregar os cartões de débito. Tente novamente.",
+  });
+}
+
+export async function createDebitCard(
+  input: DebitCardInput,
+): Promise<ActionResult<DebitCard>> {
+  return runServerAction(
+    async () => {
+      const result = await request<DebitCard>("", "POST", input);
+      refresh();
+      return result;
+    },
+    {
+      context: "POST /debit-cards",
+      fallback: "Não foi possível cadastrar o cartão de débito. Tente novamente.",
+    },
+  );
 }
 
 export async function updateDebitCard(
   id: string,
   input: Partial<DebitCardInput>,
-) {
-  const result = await request<DebitCard>(
-    `/${encodeURIComponent(id)}`,
-    "PATCH",
-    input,
+): Promise<ActionResult<DebitCard>> {
+  return runServerAction(
+    async () => {
+      const result = await request<DebitCard>(
+        `/${encodeURIComponent(id)}`,
+        "PATCH",
+        input,
+      );
+      refresh();
+      return result;
+    },
+    {
+      context: `PATCH /debit-cards/${id}`,
+      fallback: "Não foi possível atualizar o cartão de débito. Tente novamente.",
+    },
   );
-  refresh();
-  return result;
 }
 
-export async function removeDebitCard(id: string) {
-  const result = await request<{ message: string }>(
-    `/${encodeURIComponent(id)}`,
-    "DELETE",
+export async function removeDebitCard(
+  id: string,
+): Promise<ActionResult<{ message: string }>> {
+  return runServerAction(
+    async () => {
+      const result = await request<{ message: string }>(
+        `/${encodeURIComponent(id)}`,
+        "DELETE",
+      );
+      refresh();
+      return result;
+    },
+    {
+      context: `DELETE /debit-cards/${id}`,
+      fallback: "Não foi possível arquivar o cartão de débito. Tente novamente.",
+    },
   );
-  refresh();
-  return result;
 }

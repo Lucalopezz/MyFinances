@@ -11,11 +11,15 @@ import {
 import toast from "react-hot-toast";
 
 import {
-  createTransactionExport,
-  getTransactionExportStatus,
+  createTransactionExportAction,
+  getTransactionExportStatusAction,
   type TransactionExportStatus,
   type TransactionExportFormat,
 } from "@/actions/export/transactions";
+import {
+  resolveClientErrorMessage,
+  unwrapActionResult,
+} from "@/lib/action-result";
 import {
   normalizeTransactionExportFormat,
   TRANSACTION_EXPORT_FORMATS,
@@ -47,10 +51,11 @@ function isActiveExport(exportStatus: TransactionExportStatus | null): boolean {
   );
 }
 
-function getErrorMessage(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : "Não foi possível consultar a exportação.";
+function getErrorMessage(
+  error: unknown,
+  fallback = "Não foi possível consultar a exportação.",
+): string {
+  return resolveClientErrorMessage(error, fallback);
 }
 
 function hasDownloadedExport(exportId: string): boolean {
@@ -105,7 +110,9 @@ function QueuedTransactionExport() {
   const previousStatus = useRef<TransactionExportStatus["status"] | null>(null);
 
   const refreshStatus = useCallback(async () => {
-    const latestStatus = await getTransactionExportStatus();
+    const latestStatus = unwrapActionResult(
+      await getTransactionExportStatusAction(),
+    );
     if (latestStatus) {
       setExportStatus((current) => ({
         ...latestStatus,
@@ -123,7 +130,9 @@ function QueuedTransactionExport() {
 
     const loadStatus = async () => {
       try {
-        const latestStatus = await getTransactionExportStatus();
+        const latestStatus = unwrapActionResult(
+          await getTransactionExportStatusAction(),
+        );
         const alreadyDownloaded =
           latestStatus?.status === "COMPLETED" &&
           Boolean(latestStatus.id) &&
@@ -208,10 +217,15 @@ function QueuedTransactionExport() {
     });
 
     try {
-      const createdExport = await createTransactionExport(format);
+      const createdExport = unwrapActionResult(
+        await createTransactionExportAction(format),
+      );
       setExportStatus(createdExport);
     } catch (error) {
-      const message = getErrorMessage(error);
+      const message = getErrorMessage(
+        error,
+        "Não foi possível iniciar a exportação das transações.",
+      );
       setStatusError(message);
       setExportStatus(null);
       toast.error(message);

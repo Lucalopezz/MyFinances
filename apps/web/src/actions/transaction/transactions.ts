@@ -16,6 +16,7 @@ import { unstable_noStore as noStore } from "next/cache";
 import {
   createApiError,
   createRequestError,
+  createSessionExpiredError,
 } from "@/lib/api-error";
 
 export async function createTransaction(
@@ -24,7 +25,7 @@ export async function createTransaction(
   const token = await getServerToken();
   const backendUrl = getServerBackendUrl();
 
-  if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
+  if (!token) throw createSessionExpiredError();
 
   try {
     const response = await backendFetch(`${backendUrl}/transactions`, {
@@ -143,7 +144,7 @@ export async function getTransactions(
   const backendUrl = getServerBackendUrl();
 
   if (!token) {
-    throw new Error("Sua sessão expirou. Entre novamente.");
+    throw createSessionExpiredError();
   }
 
   try {
@@ -214,7 +215,7 @@ export async function updateTransaction(
   const token = await getServerToken();
   const backendUrl = getServerBackendUrl();
 
-  if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
+  if (!token) throw createSessionExpiredError();
 
   try {
     const response = await backendFetch(`${backendUrl}/transactions/${id}`, {
@@ -246,7 +247,7 @@ export async function deleteTransaction(
   const token = await getServerToken();
   const backendUrl = getServerBackendUrl();
 
-  if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
+  if (!token) throw createSessionExpiredError();
 
   try {
     const response = await backendFetch(`${backendUrl}/transactions/${id}`, {

@@ -19,6 +19,7 @@ import {
   saveCategoryRule,
   testCategoryRule,
 } from "@/actions/category/categories";
+import { unwrapActionResult } from "@/lib/action-result";
 import type { CategoryRule } from "@/models/category.model";
 import { CategorySelect } from "@/components/category/category-select";
 
@@ -53,7 +54,7 @@ export function RuleEditor({
   const test = form.handleSubmit(async (data) => {
     setTesting(true);
     try {
-      const result = await testCategoryRule(data, example);
+      const result = unwrapActionResult(await testCategoryRule(data, example));
       setTestResult({
         signature,
         message:
@@ -85,7 +86,7 @@ export function RuleEditor({
           className="space-y-4"
           onSubmit={form.handleSubmit(async (data) => {
             try {
-              await saveCategoryRule(data, rule?.id);
+              unwrapActionResult(await saveCategoryRule(data, rule?.id));
               await onSaved();
               toast.success("Regra salva.");
               close();

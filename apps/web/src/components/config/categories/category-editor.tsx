@@ -18,6 +18,7 @@ import {
   type CategoryInput,
 } from "@/schemas/category.schema";
 import { saveCategory } from "@/actions/category/categories";
+import { unwrapActionResult } from "@/lib/action-result";
 import type { Category } from "@/models/category.model";
 import { CategoryIcon } from "@/components/category/category-icon";
 const iconLabels: Record<string, string> = {
@@ -82,7 +83,7 @@ export function CategoryEditor({
           className="space-y-4"
           onSubmit={form.handleSubmit(async (data) => {
             try {
-              await saveCategory(data, category?.id);
+              unwrapActionResult(await saveCategory(data, category?.id));
               await onSaved();
               toast.success("Categoria salva.");
               close();

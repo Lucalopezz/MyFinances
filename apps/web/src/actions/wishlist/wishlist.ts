@@ -13,7 +13,10 @@ import { unstable_noStore as noStore } from "next/cache";
 import {
   createApiError,
   createRequestError,
+  createSessionExpiredError,
 } from "@/lib/api-error";
+import type { ActionResult } from "@/lib/action-result";
+import { runServerAction } from "@/lib/server-action";
 import { toDateInputValue } from "@/utils/date";
 import { revalidatePath, revalidateTag } from "next/cache";
 
@@ -21,7 +24,7 @@ export async function createWish(data: NewWish): Promise<boolean> {
   const token = await getServerToken();
   const backendUrl = getServerBackendUrl();
 
-  if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
+  if (!token) throw createSessionExpiredError();
 
   try {
     const response = await backendFetch(`${backendUrl}/wishlist`, {
@@ -57,7 +60,7 @@ export async function getWishList(): Promise<WishListInterface[]> {
   const backendUrl = getServerBackendUrl();
 
   if (!token) {
-    throw new Error("Sua sessão expirou. Entre novamente.");
+    throw createSessionExpiredError();
   }
 
   try {
@@ -85,7 +88,7 @@ export async function deleteWish(id: string | undefined): Promise<boolean> {
   const token = await getServerToken();
   const backendUrl = getServerBackendUrl();
 
-  if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
+  if (!token) throw createSessionExpiredError();
 
   try {
     const response = await backendFetch(`${backendUrl}/wishlist/${id}`, {
@@ -154,7 +157,7 @@ export async function updateWish(
   const token = await getServerToken();
   const backendUrl = getServerBackendUrl();
 
-  if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
+  if (!token) throw createSessionExpiredError();
 
   try {
     const formattedWishData = {
@@ -189,7 +192,7 @@ export async function updateWish(
 async function wishlistRequest<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   noStore();
   const token = await getServerToken();
-  if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
+  if (!token) throw createSessionExpiredError();
   const context = `${method} /wishlist${path}`;
   try {
     const response = await backendFetch(`${getServerBackendUrl()}/wishlist${path}`, {
@@ -220,37 +223,85 @@ export async function getWishSummary(): Promise<WishSummary> {
   return wishlistRequest<WishSummary>("/summary");
 }
 
-export async function addWishMovement(id: string, input: {
-  kind: "DEPOSIT" | "WITHDRAWAL";
-  value: number;
-  date: string;
-  note?: string;
-}) {
-  const item = await wishlistRequest<WishListInterface>(`/${encodeURIComponent(id)}/movements`, "POST", input);
-  revalidateWishlist();
-  return item;
+export async function addWishMovement(
+  id: string,
+  input: {
+    kind: "DEPOSIT" | "WITHDRAWAL";
+    value: number;
+    date: string;
+    note?: string;
+  },
+): Promise<ActionResult<WishListInterface>> {
+  return runServerAction(
+    async () => {
+      const item = await wishlistRequest<WishListInterface>(
+        `/${encodeURIComponent(id)}/movements`,
+        "POST",
+        input,
+      );
+      revalidateWishlist();
+      return item;
+    },
+    {
+      context: `POST /wishlist/${id}/movements`,
+      fallback: "Não foi possível registrar a movimentação da meta. Tente novamente.",
+    },
+  );
 }
 
-export async function settleWishMigration() {
-  const items = await wishlistRequest<WishListInterface[]>("/settle-migration", "POST");
-  revalidateWishlist();
-  return items;
+export async function settleWishMigration(): Promise<
+  ActionResult<WishListInterface[]>
+> {
+  return runServerAction(
+    async () => {
+      const items = await wishlistRequest<WishListInterface[]>(
+        "/settle-migration",
+        "POST",
+      );
+      revalidateWishlist();
+      return items;
+    },
+    {
+      context: "POST /wishlist/settle-migration",
+      fallback: "Não foi possível concluir a distribuição inicial. Tente novamente.",
+    },
+  );
 }
 
-export async function completeWish(id: string, input: {
-  value: number;
-  date: string;
-  category: string;
-  description: string;
-}) {
-  const result = await wishlistRequest<{
+export async function completeWish(
+  id: string,
+  input: {
+    value: number;
+    date: string;
+    category: string;
+    description: string;
+  },
+): Promise<
+  ActionResult<{
     item: WishListInterface;
     transaction: { id: string };
     coveredAmount?: number;
     releasedAmount?: number;
     uncoveredAmount?: number;
     alreadyCompleted: boolean;
-  }>(`/${encodeURIComponent(id)}/complete`, "POST", input);
-  revalidateWishlist(true);
-  return result;
+  }>
+> {
+  return runServerAction(
+    async () => {
+      const result = await wishlistRequest<{
+        item: WishListInterface;
+        transaction: { id: string };
+        coveredAmount?: number;
+        releasedAmount?: number;
+        uncoveredAmount?: number;
+        alreadyCompleted: boolean;
+      }>(`/${encodeURIComponent(id)}/complete`, "POST", input);
+      revalidateWishlist(true);
+      return result;
+    },
+    {
+      context: `POST /wishlist/${id}/complete`,
+      fallback: "Não foi possível concluir a compra da meta. Tente novamente.",
+    },
+  );
 }

@@ -11,7 +11,13 @@ import { revalidateTag } from "next/cache";
 import { createJsonHeaders, getServerBackendUrl } from "@/lib/backend";
 import { getServerToken } from "@/lib/serverAuth";
 import type { NotificationInterface } from "@/models/notification.model";
-import { createApiError } from "@/lib/api-error";
+import {
+  createApiError,
+  createRequestError,
+  createSessionExpiredError,
+} from "@/lib/api-error";
+import type { ActionResult } from "@/lib/action-result";
+import { runServerAction } from "@/lib/server-action";
 
 /** A API gera e lista avisos na mesma requisição autenticada, sem worker nem POST prévio. */
 export async function getNotifications(): Promise<NotificationInterface[]> {
@@ -19,74 +25,110 @@ export async function getNotifications(): Promise<NotificationInterface[]> {
   const backendUrl = getServerBackendUrl();
 
   if (!token) {
-    throw new Error("Sua sessão expirou. Entre novamente.");
+    throw createSessionExpiredError();
   }
 
-  const response = await backendFetch(`${backendUrl}/notifications`, {
-    headers: createJsonHeaders(token),
-    cache: "no-store",
-    next: { tags: ["notifications"] },
-  });
+  try {
+    const response = await backendFetch(`${backendUrl}/notifications`, {
+      headers: createJsonHeaders(token),
+      cache: "no-store",
+      next: { tags: ["notifications"] },
+    });
 
-  if (!response.ok) {
-    throw await createApiError(response, {
+    if (!response.ok) {
+      throw await createApiError(response, {
+        context: "GET /notifications",
+        fallback: "Não foi possível carregar as notificações.",
+      });
+    }
+
+    return await response.json();
+  } catch (error) {
+    throw createRequestError(error, {
       context: "GET /notifications",
       fallback: "Não foi possível carregar as notificações.",
     });
   }
-
-  return response.json();
 }
 
-export async function markNotificationAsRead(id: NotificationInterface["id"]) {
-  const token = await getServerToken();
-  const backendUrl = getServerBackendUrl();
+export async function getNotificationsAction(): Promise<
+  ActionResult<NotificationInterface[]>
+> {
+  return runServerAction(() => getNotifications(), {
+    context: "GET /notifications",
+    fallback: "Não foi possível carregar as notificações.",
+  });
+}
 
-  if (!token) {
-    throw new Error("Sua sessão expirou. Entre novamente.");
-  }
+export async function markNotificationAsRead(
+  id: NotificationInterface["id"],
+): Promise<ActionResult<unknown>> {
+  return runServerAction(
+    async () => {
+      const token = await getServerToken();
+      const backendUrl = getServerBackendUrl();
 
-  const response = await backendFetch(
-    `${backendUrl}/notifications/${id}/mark-as-read`,
-    {
-      method: "PATCH",
-      headers: createJsonHeaders(token),
-      body: JSON.stringify({ read: true }),
+      if (!token) {
+        throw createSessionExpiredError();
+      }
+
+      const response = await backendFetch(
+        `${backendUrl}/notifications/${id}/mark-as-read`,
+        {
+          method: "PATCH",
+          headers: createJsonHeaders(token),
+          body: JSON.stringify({ read: true }),
+        },
+      );
+
+      if (!response.ok) {
+        throw await createApiError(response, {
+          context: `PATCH /notifications/${id}/mark-as-read`,
+          fallback: "Não foi possível atualizar a notificação.",
+        });
+      }
+
+      revalidateTag("notifications");
+
+      return await response.json();
     },
-  );
-
-  if (!response.ok) {
-    throw await createApiError(response, {
+    {
       context: `PATCH /notifications/${id}/mark-as-read`,
       fallback: "Não foi possível atualizar a notificação.",
-    });
-  }
-
-  revalidateTag("notifications");
-
-  return response.json();
-}
-
-export async function markAllNotificationsAsRead(): Promise<{ count: number }> {
-  const token = await getServerToken();
-  if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
-
-  const response = await backendFetch(
-    `${getServerBackendUrl()}/notifications/mark-all-as-read`,
-    {
-      method: "PATCH",
-      headers: createJsonHeaders(token),
-      cache: "no-store",
     },
   );
+}
 
-  if (!response.ok) {
-    throw await createApiError(response, {
+export async function markAllNotificationsAsRead(): Promise<
+  ActionResult<{ count: number }>
+> {
+  return runServerAction(
+    async () => {
+      const token = await getServerToken();
+      if (!token) throw createSessionExpiredError();
+
+      const response = await backendFetch(
+        `${getServerBackendUrl()}/notifications/mark-all-as-read`,
+        {
+          method: "PATCH",
+          headers: createJsonHeaders(token),
+          cache: "no-store",
+        },
+      );
+
+      if (!response.ok) {
+        throw await createApiError(response, {
+          context: "PATCH /notifications/mark-all-as-read",
+          fallback: "Não foi possível marcar todas as notificações como lidas.",
+        });
+      }
+
+      revalidateTag("notifications");
+      return (await response.json()) as { count: number };
+    },
+    {
       context: "PATCH /notifications/mark-all-as-read",
       fallback: "Não foi possível marcar todas as notificações como lidas.",
-    });
-  }
-
-  revalidateTag("notifications");
-  return response.json();
+    },
+  );
 }

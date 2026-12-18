@@ -6,9 +6,10 @@ import toast from "react-hot-toast";
 import {
   archiveCategory,
   deleteCategoryRule,
-  getCategoryRules,
+  getCategoryRulesAction,
   setCategoryRuleEnabled,
 } from "@/actions/category/categories";
+import { type ActionResult, unwrapActionResult } from "@/lib/action-result";
 import { useCategories } from "@/providers/category-provider";
 import type { Category, CategoryRule } from "@/models/category.model";
 import { Button } from "@/components/ui/button";
@@ -29,7 +30,7 @@ export function CategoriesSettings() {
   >();
   const rules = useQuery({
     queryKey: queryKeys.categories.rules(),
-    queryFn: getCategoryRules,
+    queryFn: async () => unwrapActionResult(await getCategoryRulesAction()),
     retry: false,
   });
   const refresh = async () => {
@@ -45,7 +46,8 @@ export function CategoriesSettings() {
     );
   };
   const mutation = useMutation({
-    mutationFn: (action: () => Promise<unknown>) => action(),
+    mutationFn: async (action: () => Promise<ActionResult<unknown>>) =>
+      unwrapActionResult(await action()),
     onSuccess: async () => {
       await refresh();
       toast.success("Alterações salvas.");
@@ -159,7 +161,10 @@ export function CategoriesSettings() {
         {rules.isPending && <p role="status">Carregando regras...</p>}
         {rules.isError && (
           <p role="alert" className="text-sm text-red-600">
-            {errorMessage(rules.error)}{" "}
+            {errorMessage(
+              rules.error,
+              "Não foi possível carregar as regras automáticas. Tente novamente.",
+            )}{" "}
             <button className="underline" onClick={() => void rules.refetch()}>
               Tentar novamente
             </button>

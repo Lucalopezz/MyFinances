@@ -8,7 +8,13 @@ import { backendFetch } from "@/lib/backend-fetch";
 
 import { unstable_noStore as noStore } from "next/cache";
 
-import { createApiError, createRequestError } from "@/lib/api-error";
+import {
+  createApiError,
+  createRequestError,
+  createSessionExpiredError,
+} from "@/lib/api-error";
+import type { ActionResult } from "@/lib/action-result";
+import { runServerAction } from "@/lib/server-action";
 import { createJsonHeaders, getServerBackendUrl } from "@/lib/backend";
 import { getServerToken } from "@/lib/serverAuth";
 import {
@@ -192,7 +198,7 @@ export async function createTransactionExport(
   const token = await getServerToken();
   const backendUrl = getServerBackendUrl();
 
-  if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
+  if (!token) throw createSessionExpiredError();
 
   try {
     const response = await backendFetch(`${backendUrl}/exports/transactions`, {
@@ -238,7 +244,7 @@ export async function getTransactionExportStatus(): Promise<TransactionExportSta
   const token = await getServerToken();
   const backendUrl = getServerBackendUrl();
 
-  if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
+  if (!token) throw createSessionExpiredError();
 
   try {
     const response = await backendFetch(`${backendUrl}/exports/status`, {
@@ -262,4 +268,22 @@ export async function getTransactionExportStatus(): Promise<TransactionExportSta
       fallback: "Não foi possível consultar o status da exportação.",
     });
   }
+}
+
+export async function createTransactionExportAction(
+  format: TransactionExportFormat = "PDF",
+): Promise<ActionResult<TransactionExportStatus>> {
+  return runServerAction(() => createTransactionExport(format), {
+    context: "POST /exports/transactions",
+    fallback: "Não foi possível iniciar a exportação das transações.",
+  });
+}
+
+export async function getTransactionExportStatusAction(): Promise<
+  ActionResult<TransactionExportStatus | null>
+> {
+  return runServerAction(() => getTransactionExportStatus(), {
+    context: "GET /exports/status",
+    fallback: "Não foi possível consultar o status da exportação.",
+  });
 }

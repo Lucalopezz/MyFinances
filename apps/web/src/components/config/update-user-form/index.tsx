@@ -14,6 +14,10 @@ import {
   type User,
 } from "@/models/user.model";
 import { updateUserAction } from "@/actions/user/update-user-action";
+import {
+  resolveClientErrorMessage,
+  unwrapActionResult,
+} from "@/lib/action-result";
 
 import { CategoriesSettings } from "../categories";
 import { AccountCard } from "./account-card";
@@ -31,6 +35,7 @@ export default function UpdateUserForm({ user }: UpdateUserFormProps) {
   const [compactMode, setCompactMode] = useState(false);
   const [showReadNotifications, setShowReadNotifications] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [accountError, setAccountError] = useState("");
   const {
     register,
     handleSubmit,
@@ -43,15 +48,17 @@ export default function UpdateUserForm({ user }: UpdateUserFormProps) {
   });
 
   const onSubmit = async (data: UpdateUserInput) => {
+    setAccountError("");
     try {
-      await updateUserAction(data);
+      unwrapActionResult(await updateUserAction(data));
       toast.success("Usuário atualizado com sucesso!");
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Não foi possível atualizar seus dados.",
+      const message = resolveClientErrorMessage(
+        error,
+        "Não foi possível atualizar seus dados. Tente novamente.",
       );
+      setAccountError(message);
+      toast.error(message);
     }
   };
 
@@ -91,6 +98,7 @@ export default function UpdateUserForm({ user }: UpdateUserFormProps) {
         <div className="flex flex-col gap-6">
           <AccountCard
             errors={errors}
+            formError={accountError}
             handleSubmit={handleSubmit}
             isSubmitting={isSubmitting}
             onSubmit={onSubmit}

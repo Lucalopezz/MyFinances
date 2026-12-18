@@ -1,7 +1,7 @@
 import { NotificationInterface } from "@/models/notification.model";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  getNotifications,
+  getNotificationsAction,
   markAllNotificationsAsRead,
   markNotificationAsRead,
 } from "@/actions/notification/notifications";
@@ -9,11 +9,13 @@ import { queryKeys } from "@/hooks/queries/query-keys";
 import { notificationQueryOptions } from "@/lib/notification-query";
 import { useAuthContext } from "@/providers/auth-provider";
 import { useBackendConnection } from "@/providers/backend-connection-provider";
+import { unwrapActionResult } from "@/lib/action-result";
 
 export function useMarkAllAsRead() {
   const queryClient = useQueryClient();
   const mutation = useMutation({
-    mutationFn: markAllNotificationsAsRead,
+    mutationFn: async () =>
+      unwrapActionResult(await markAllNotificationsAsRead()),
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: queryKeys.notifications.all(),
@@ -33,7 +35,9 @@ export function useGetNotifications() {
   // O cabeçalho monta em qualquer página privada. Após recuperar a API,
   // habilitar novamente a query stale solicita uma nova sincronização.
   return useQuery<NotificationInterface[], Error>({
-    ...notificationQueryOptions(getNotifications),
+    ...notificationQueryOptions(async () =>
+      unwrapActionResult(await getNotificationsAction()),
+    ),
     enabled: status === "authenticated" && connection.status === "ready",
   });
 }
@@ -42,14 +46,8 @@ export function useMarkAsRead() {
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
-    mutationFn: async (id: NotificationInterface["id"]) => {
-      try {
-        return await markNotificationAsRead(id);
-      } catch (error) {
-        if (error instanceof Error) throw error;
-        throw new Error("Não foi possível atualizar a notificação.");
-      }
-    },
+    mutationFn: async (id: NotificationInterface["id"]) =>
+      unwrapActionResult(await markNotificationAsRead(id)),
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: queryKeys.notifications.all(),

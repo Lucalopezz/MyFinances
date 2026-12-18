@@ -9,7 +9,13 @@ import { backendFetch } from "@/lib/backend-fetch";
 import { unstable_noStore as noStore } from "next/cache";
 
 import { categoryReferenceSchema } from "@/schemas/category.schema";
-import { createApiError, createRequestError } from "@/lib/api-error";
+import {
+  createApiError,
+  createRequestError,
+  createSessionExpiredError,
+} from "@/lib/api-error";
+import type { ActionResult } from "@/lib/action-result";
+import { runServerAction } from "@/lib/server-action";
 import { createJsonHeaders, getServerBackendUrl } from "@/lib/backend";
 import { getServerToken } from "@/lib/serverAuth";
 import type {
@@ -46,7 +52,7 @@ export async function getTransactionTotals(
 ): Promise<TransactionTotals> {
   noStore();
   const token = await getServerToken();
-  if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
+  if (!token) throw createSessionExpiredError();
   const context = "GET /transactions/summary";
   const fallback = "Não foi possível carregar os totais das transações.";
   try {
@@ -68,7 +74,7 @@ export async function getTransactionTotals(
 export async function getTotalBalance(): Promise<TransactionTotals> {
   noStore();
   const token = await getServerToken();
-  if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
+  if (!token) throw createSessionExpiredError();
   const context = "GET /transactions/balance";
   const fallback = "Não foi possível carregar o saldo total.";
   try {
@@ -94,7 +100,7 @@ export async function searchTransactions(
 ): Promise<TransactionSearchPage | null> {
   noStore();
   const token = await getServerToken();
-  if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
+  if (!token) throw createSessionExpiredError();
 
   const params = searchParams(filters);
   params.set("limit", "50");
@@ -139,4 +145,14 @@ export async function searchTransactions(
       fallback: "Não foi possível buscar as transações.",
     });
   }
+}
+
+export async function searchTransactionsAction(
+  filters: TransactionSearchFilters = {},
+  cursor?: string,
+): Promise<ActionResult<TransactionSearchPage | null>> {
+  return runServerAction(() => searchTransactions(filters, cursor), {
+    context: "GET /transactions/search",
+    fallback: "Não foi possível buscar as transações. Tente novamente.",
+  });
 }

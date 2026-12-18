@@ -1,10 +1,8 @@
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { getWish } from "@/actions/wishlist/wishlist";
-import { updateWishAction } from "@/actions/wishlist/update-wish-action";
+import { EditWishForm } from "@/components/wishlist/edit-wish-form";
 import { toDateInputValue } from "@/utils/date";
 
 export const dynamic = "force-dynamic";
@@ -48,58 +46,12 @@ export default async function EditWishPage({
           <h1 className="text-xl font-semibold ml-2">Editar Item de Desejo</h1>
         </div>
 
-        <form action={updateWishAction} className="space-y-4">
-          <input type="hidden" name="id" value={wish.id} />
-
-          <div className="space-y-1">
-            <Label htmlFor="name">Nome</Label>
-            <Input
-              id="name"
-              name="name"
-              type="text"
-              defaultValue={wish.name}
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1">
-              <Label htmlFor="desiredValue">Valor Desejado</Label>
-              <Input
-                id="desiredValue"
-                name="desiredValue"
-                type="number"
-                step="0.01"
-                defaultValue={wish.desiredValue}
-                required
-              />
-            </div>
-
-            <div className="space-y-1">
-              <Label htmlFor="targetDate">Data Alvo</Label>
-              <Input
-                id="targetDate"
-                name="targetDate"
-                type="date"
-                defaultValue={formattedDate}
-              />
-            </div>
-          </div>
-
-          <div className="flex justify-end space-x-3 pt-6">
-            <Link href="/wishlist">
-              <Button variant="outline" type="button">
-                Cancelar
-              </Button>
-            </Link>
-            <Button
-              type="submit"
-              className="bg-emerald-600 hover:bg-emerald-700"
-            >
-              Salvar
-            </Button>
-          </div>
-        </form>
+        <EditWishForm
+          id={wish.id}
+          name={wish.name}
+          desiredValue={wish.desiredValue}
+          formattedDate={formattedDate}
+        />
       </div>
     </div>
   );

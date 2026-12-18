@@ -17,6 +17,7 @@ import {
   useMarkAsRead,
 } from "@/hooks/queries/useNotification";
 import { formatTimeAgo } from "@/utils/formatters";
+import { resolveClientErrorMessage } from "@/lib/action-result";
 
 import { ConfigCard } from "./config-card";
 
@@ -67,9 +68,10 @@ export function NotificationsCard({
       toast.success("Notificação marcada como lida");
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : "Não foi possível atualizar a notificação.",
+        resolveClientErrorMessage(
+          error,
+          "Não foi possível atualizar a notificação.",
+        ),
       );
     }
   }

@@ -20,10 +20,14 @@ import {
 import toast from "react-hot-toast";
 import { Button } from "@/components/ui/button";
 import {
-  getFinancialCalendar,
-  getRecurringIncomes,
+  getFinancialCalendarAction,
+  getRecurringIncomesAction,
   pauseRecurringIncome,
 } from "@/actions/calendar/calendar";
+import {
+  resolveClientErrorMessage,
+  unwrapActionResult,
+} from "@/lib/action-result";
 import type {
   FinancialCalendar,
   CalendarEvent,
@@ -62,14 +66,15 @@ export function CalendarContent({
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: ["calendar", month],
-    queryFn: () => getFinancialCalendar(month),
+    queryFn: async () =>
+      unwrapActionResult(await getFinancialCalendarAction(month)),
     initialData: month === initialMonth ? initialData : undefined,
     staleTime: 0,
     retry: false,
   });
   const incomes = useQuery({
     queryKey: ["recurring-incomes"],
-    queryFn: getRecurringIncomes,
+    queryFn: async () => unwrapActionResult(await getRecurringIncomesAction()),
     initialData: initialIncomes,
     retry: false,
   });
@@ -98,7 +103,9 @@ export function CalendarContent({
   async function toggle(income: RecurringIncome) {
     setPausing(income.id);
     try {
-      await pauseRecurringIncome(income.id, !income.paused, income.revision);
+      unwrapActionResult(
+        await pauseRecurringIncome(income.id, !income.paused, income.revision),
+      );
       await refresh();
       toast.success(
         income.paused
@@ -106,7 +113,12 @@ export function CalendarContent({
           : "Recorrência pausada a partir de amanhã.",
       );
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível alterar.");
+      toast.error(
+        resolveClientErrorMessage(
+          e,
+          "Não foi possível alterar a receita recorrente. Tente novamente.",
+        ),
+      );
       await incomes.refetch();
     } finally {
       setPausing(null);
@@ -206,7 +218,10 @@ export function CalendarContent({
           className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
         >
           <p>
-            {query.error.message || "Não foi possível carregar o calendário."}
+            {resolveClientErrorMessage(
+              query.error,
+              "Não foi possível carregar o calendário. Tente novamente.",
+            )}
           </p>
           <Button
             variant="outline"

@@ -5,6 +5,10 @@ import { Target } from "lucide-react";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { addWishMovement, completeWish } from "@/actions/wishlist/wishlist";
+import {
+  resolveClientErrorMessage,
+  unwrapActionResult,
+} from "@/lib/action-result";
 import { useDeleteWish } from "@/hooks/queries/useWishlist";
 import type { WishListInterface } from "@/models/wishlist.model";
 import { formatCurrency, formatShortDate } from "@/utils/formatters";
@@ -60,19 +64,44 @@ export function WishList({ wishListItems, onChanged }: {
     setError("");
     try {
       if (operation === "COMPLETE") {
-        const result = await completeWish(selected.id, { value: parsed, date, category, description: note.trim() || selected.name });
+        const result = unwrapActionResult(
+          await completeWish(selected.id, {
+            value: parsed,
+            date,
+            category,
+            description: note.trim() || selected.name,
+          }),
+        );
         setCompletedId(result.transaction.id);
-        toast.success(result.alreadyCompleted
-          ? "Compra já concluída."
-          : `Compra concluída. Reserva usada: ${formatCurrency(result.coveredAmount ?? 0)}. Sobra liberada: ${formatCurrency(result.releasedAmount ?? 0)}. Diferença paga: ${formatCurrency(result.uncoveredAmount ?? 0)}.`);
+        toast.success(
+          result.alreadyCompleted
+            ? "Compra já concluída."
+            : `Compra concluída. Reserva usada: ${formatCurrency(result.coveredAmount ?? 0)}. Sobra liberada: ${formatCurrency(result.releasedAmount ?? 0)}. Diferença paga: ${formatCurrency(result.uncoveredAmount ?? 0)}.`,
+        );
       } else {
-        await addWishMovement(selected.id, { kind: operation, value: parsed, date, note: note.trim() || undefined });
-        toast.success(operation === "DEPOSIT" ? "Aporte registrado." : "Retirada registrada.");
+        unwrapActionResult(
+          await addWishMovement(selected.id, {
+            kind: operation,
+            value: parsed,
+            date,
+            note: note.trim() || undefined,
+          }),
+        );
+        toast.success(
+          operation === "DEPOSIT"
+            ? "Aporte registrado."
+            : "Retirada registrada.",
+        );
       }
       setSelected(null);
       await onChanged();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Não foi possível salvar. Tente novamente.");
+      setError(
+        resolveClientErrorMessage(
+          caught,
+          "Não foi possível salvar. Tente novamente.",
+        ),
+      );
     } finally {
       setBusy(false);
     }

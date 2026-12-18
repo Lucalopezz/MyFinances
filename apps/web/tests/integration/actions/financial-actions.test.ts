@@ -316,7 +316,8 @@ describe("Transporte autenticado real das Server Actions", () => {
   it.each(mutations)(
     "grava %s uma vez e revalida as telas afetadas",
     async (_, mutate, method, path, tag) => {
-      await mutate();
+      const result = await mutate();
+      expect(result).toMatchObject({ ok: true });
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(fetchMock.mock.calls[0][0]).toBe(`http://backend.test${path}`);
       expect(fetchMock.mock.calls[0][1]?.method).toBe(method);
@@ -328,12 +329,15 @@ describe("Transporte autenticado real das Server Actions", () => {
     },
   );
   it.each(mutations)(
-    "falha de %s não repete a gravação nem revalida como sucesso",
+    "falha de %s retorna erro serializável em português sem repetir gravação nem revalidar",
     async (_, mutate) => {
       fetchMock.mockResolvedValue(
         Response.json({ message: "Prisma connection failed" }, { status: 503 }),
       );
-      await expect(mutate()).rejects.toThrow(/Não foi possível/);
+      await expect(mutate()).resolves.toMatchObject({
+        ok: false,
+        message: expect.stringMatching(/Não foi possível/),
+      });
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(revalidateTag).not.toHaveBeenCalled();
     },
@@ -423,7 +427,10 @@ describe("Contratos de transações e autenticação", () => {
   it("exige cartão antes de registrar compra no crédito", async () => {
     await expect(
       createTransactionAction({ ...transaction, paymentMethod: "CREDIT" }),
-    ).rejects.toThrow("Selecione um cartão");
+    ).resolves.toEqual({
+      ok: false,
+      message: "Selecione um cartão.",
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
   it("criação, edição e exclusão atualizam projeção e orçamento", async () => {

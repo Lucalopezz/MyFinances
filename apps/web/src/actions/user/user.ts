@@ -10,6 +10,7 @@ import { unstable_noStore as noStore } from "next/cache";
 import {
   createApiError,
   createRequestError,
+  createSessionExpiredError,
 } from "@/lib/api-error";
 
 export async function createUser(data: {
@@ -86,7 +87,7 @@ export async function updateUser(userData: UpdateUserInput): Promise<boolean> {
   const token = await getServerToken();
   const backendUrl = getServerBackendUrl();
 
-  if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
+  if (!token) throw createSessionExpiredError();
 
   try {
     const response = await backendFetch(`${backendUrl}/user/update`, {

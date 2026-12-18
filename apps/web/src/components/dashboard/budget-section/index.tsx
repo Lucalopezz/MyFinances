@@ -10,9 +10,14 @@ import toast from "react-hot-toast";
 import {
   createBudget,
   deleteBudget,
-  getBudgetSummary,
+  getBudgetSummaryAction,
   updateBudget,
 } from "@/actions/budget/budgets";
+import {
+  ActionFailureError,
+  resolveClientErrorMessage,
+  unwrapActionResult,
+} from "@/lib/action-result";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -48,9 +53,9 @@ export function BudgetSection({
   const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: queryKeys.budgets.month(month),
     queryFn: async () => {
-      const result = await getBudgetSummary(month);
+      const result = unwrapActionResult(await getBudgetSummaryAction(month));
       if (result === null)
-        throw new Error("Orçamentos ainda não estão disponíveis.");
+        throw new ActionFailureError("Orçamentos ainda não estão disponíveis.");
       return result;
     },
     initialData: month === initialMonth ? initialData : undefined,
@@ -61,22 +66,40 @@ export function BudgetSection({
   };
   const saveMutation = useMutation({
     mutationFn: async (values: BudgetFormValues) =>
-      editing ? updateBudget(editing.id, values) : createBudget(values),
+      unwrapActionResult(
+        editing
+          ? await updateBudget(editing.id, values)
+          : await createBudget(values),
+      ),
     onSuccess: () => {
       toast.success(editing ? "Orçamento atualizado." : "Orçamento criado.");
       setIsFormOpen(false);
       setEditing(null);
       invalidate();
     },
-    onError: (failure: Error) => toast.error(failure.message),
+    onError: (failure: unknown) =>
+      toast.error(
+        resolveClientErrorMessage(
+          failure,
+          "Não foi possível salvar o orçamento. Tente novamente.",
+        ),
+      ),
   });
   const deleteMutation = useMutation({
-    mutationFn: deleteBudget,
+    mutationFn: async (id: string) => {
+      unwrapActionResult(await deleteBudget(id));
+    },
     onSuccess: () => {
       toast.success("Orçamento removido.");
       invalidate();
     },
-    onError: (failure: Error) => toast.error(failure.message),
+    onError: (failure: unknown) =>
+      toast.error(
+        resolveClientErrorMessage(
+          failure,
+          "Não foi possível excluir o orçamento. Tente novamente.",
+        ),
+      ),
   });
 
   function openForm(budget: MonthlyBudgetSummary | null) {
@@ -121,9 +144,10 @@ export function BudgetSection({
           role="alert"
           className="rounded-lg border border-red-200 p-4 text-sm text-red-700 dark:border-red-900 dark:text-red-300"
         >
-          {error instanceof Error
-            ? error.message
-            : "Não foi possível carregar os orçamentos."}{" "}
+          {resolveClientErrorMessage(
+            error,
+            "Não foi possível carregar os orçamentos. Tente novamente.",
+          )}{" "}
           <Button
             type="button"
             variant="outline"
@@ -246,6 +270,7 @@ function BudgetDialog({
   onSubmit: (values: BudgetFormValues) => Promise<unknown>;
   isSaving: boolean;
 }) {
+  const [formError, setFormError] = useState("");
   const form = useForm<BudgetFormValues>({
     resolver: zodResolver(budgetSchema),
     defaultValues: {
@@ -256,12 +281,14 @@ function BudgetDialog({
   });
   const { reset } = form;
   useEffect(() => {
-    if (open)
+    if (open) {
+      setFormError("");
       reset({
         monthKey: budget?.monthKey ?? month,
         category: budget?.category ?? EXPENSE_CATEGORIES[0],
         limitAmount: budget?.limitAmount ?? 0,
       });
+    }
   }, [open, budget, month, reset]);
 
   return (
@@ -278,10 +305,16 @@ function BudgetDialog({
         <form
           className="space-y-4"
           onSubmit={form.handleSubmit(async (values) => {
+            setFormError("");
             try {
               await onSubmit(values);
-            } catch {
-              /* O erro já foi exibido. */
+            } catch (failure) {
+              setFormError(
+                resolveClientErrorMessage(
+                  failure,
+                  "Não foi possível salvar o orçamento. Tente novamente.",
+                ),
+              );
             }
           })}
         >
@@ -331,6 +364,14 @@ function BudgetDialog({
               </span>
             )}
           </label>
+          {formError && (
+            <p
+              role="alert"
+              className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300"
+            >
+              {formError}
+            </p>
+          )}
           <DialogFooter>
             <Button
               type="button"
