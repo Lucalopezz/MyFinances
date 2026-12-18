@@ -4,7 +4,13 @@ import { todayKey } from 'src/common/date/civil-date';
 
 export const RecurrenceTypeEnum = z.enum(['MONTHLY', 'YEARLY']);
 
-export const CreateFixedExpenseDto = z.object({
+const cardObjectId = z
+  .string()
+  .regex(/^[a-f\d]{24}$/i, 'Selecione um cartão válido.')
+  .nullable()
+  .optional();
+
+const fixedExpenseBaseSchema = z.object({
   name: z.string().min(3, 'Nome deve ter pelo menos 3 caracteres'),
   amount: z
     .number()
@@ -20,17 +26,35 @@ export const CreateFixedExpenseDto = z.object({
       'Data não pode ser no passado',
     ),
   recurrence: RecurrenceTypeEnum,
-  cardId: z
-    .string()
-    .regex(/^[a-f\d]{24}$/i, 'Selecione um cartão válido.')
-    .nullable()
-    .optional(),
+  cardId: cardObjectId,
+  debitCardId: cardObjectId,
   cardInstallments: z.number().int().min(1).max(60).optional(),
 });
 
+/** Impede a combinação simultânea de cartão de crédito e cartão de débito na mesma despesa fixa. */
+function validateCardCombination(
+  value: { cardId?: string | null; debitCardId?: string | null },
+  ctx: z.RefinementCtx,
+) {
+  if (value.cardId && value.debitCardId) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['debitCardId'],
+      message:
+        'Não é possível vincular cartão de crédito e cartão de débito ao mesmo tempo.',
+    });
+  }
+}
+
+export const CreateFixedExpenseDto = fixedExpenseBaseSchema.superRefine(
+  validateCardCombination,
+);
+
 export type CreateFixedExpenseDto = z.infer<typeof CreateFixedExpenseDto>;
 
-export const UpdateFixedExpenseDto = CreateFixedExpenseDto.partial();
+export const UpdateFixedExpenseDto = fixedExpenseBaseSchema
+  .partial()
+  .superRefine(validateCardCombination);
 export type UpdateFixedExpenseDto = z.infer<typeof UpdateFixedExpenseDto>;
 
 export const UpdateFixedExpensePaymentDto = z.object({

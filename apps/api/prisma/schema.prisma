@@ -26,10 +26,23 @@ model Transaction {
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
   userId        String          @db.ObjectId
+  debitCardId   String?         @db.ObjectId
   encryptedImportIdentity String?
 
   @@index([userId, id])
   @@index([userId, dateIndex, id])
+  @@index([userId, debitCardId])
+}
+
+model DebitCard {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String    @db.ObjectId
+  encryptedData String
+  archivedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([userId])
 }
 
 model CreditCard {
@@ -255,6 +268,7 @@ model FixedExpense {
   paidTransactionId       String?
   cardId                  String?        @db.ObjectId
   cardInstallments        Int?           @default(1)
+  debitCardId             String?        @db.ObjectId
   paidCardPurchaseId      String?        @db.ObjectId
   recurrenceDay           Int?
   recurrence              RecurrenceType

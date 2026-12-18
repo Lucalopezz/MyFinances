@@ -11,6 +11,7 @@ export type EncryptedTransactionRecord = {
   encryptedData: Record<keyof TransactionSensitiveData, string>;
   dateIndex: number;
   type: 'INCOME' | 'EXPENSE';
+  debitCardId?: string | null;
   createdAt: Date;
   updatedAt: Date;
   userId: string;
@@ -23,6 +24,7 @@ export type DecryptedTransaction = {
   category: string;
   description?: string | null;
   type: 'INCOME' | 'EXPENSE';
+  debitCardId?: string | null;
   createdAt: Date;
   updatedAt: Date;
   userId: string;
@@ -34,5 +36,6 @@ export type PlainTransactionInput = {
   category: string;
   description?: string | null;
   type: 'INCOME' | 'EXPENSE';
+  debitCardId?: string | null;
   userId: string;
 };

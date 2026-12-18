@@ -10,6 +10,7 @@ export type TransactionPosition = { dateIndex: number; id: string };
 export type TransactionSearchCandidates = {
   userId: string;
   type?: TransactionType;
+  debitCardId?: string;
   startDateIndex?: number;
   endDateIndex?: number;
   position?: TransactionPosition;
@@ -51,10 +52,18 @@ export class TransactionsRepository {
     candidates: TransactionSearchCandidates,
     take: number,
   ): Promise<EncryptedTransactionRecord[]> {
-    const { userId, type, startDateIndex, endDateIndex, position } = candidates;
+    const {
+      userId,
+      type,
+      debitCardId,
+      startDateIndex,
+      endDateIndex,
+      position,
+    } = candidates;
     const where: Prisma.TransactionWhereInput = {
       userId,
       type,
+      ...(debitCardId ? { debitCardId } : {}),
       dateIndex:
         startDateIndex !== undefined || endDateIndex !== undefined
           ? { gte: startDateIndex, lte: endDateIndex }

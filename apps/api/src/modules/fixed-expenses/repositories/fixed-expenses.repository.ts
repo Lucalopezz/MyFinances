@@ -17,7 +17,8 @@ export class FixedExpensesRepository {
   create(dto: CreateFixedExpenseDto, userId: string) {
     return this.prisma.fixedExpense.create({
       data: {
-        cardId: dto.cardId,
+        cardId: dto.cardId ?? null,
+        debitCardId: dto.debitCardId ?? null,
         cardInstallments: dto.cardInstallments ?? 1,
         name: dto.name,
         amount: dto.amount,
@@ -60,6 +61,9 @@ export class FixedExpensesRepository {
       where: { id },
       data: {
         ...(dto.cardId !== undefined ? { cardId: dto.cardId } : {}),
+        ...(dto.debitCardId !== undefined
+          ? { debitCardId: dto.debitCardId }
+          : {}),
         ...(dto.cardInstallments !== undefined
           ? { cardInstallments: dto.cardInstallments }
           : {}),
@@ -145,6 +149,9 @@ export class FixedExpensesRepository {
               actualDate: expense.paidAt?.toISOString().slice(0, 10),
               actualAmount: expense.amount,
               transactionId: expense.paidTransactionId,
+              ...(expense.debitCardId
+                ? { debitCardId: expense.debitCardId }
+                : {}),
             }),
           },
         });

@@ -1,7 +1,7 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { CardsService } from '../cards/cards.service';
+import { DebitCardsService } from '../cards/services/debit-cards.service';
 import { CategoriesService } from '../categories/categories.service';
-import { Injectable } from '@nestjs/common';
 import {
   CreateFixedExpenseDto,
   UpdateFixedExpenseDto,
@@ -23,11 +23,17 @@ export class FixedExpensesService {
     private readonly notificationService: FixedExpenseNotificationService,
     private readonly errorHandler: FixedExpenseErrorHandler,
     private readonly cards: CardsService,
+    @Optional() private readonly debitCards?: DebitCardsService,
   ) {}
 
   async createFixedExpense(dto: CreateFixedExpenseDto, userId: string) {
     await this.categories.resolveReference(dto.category, userId, 'EXPENSE');
     await this.validateCard(userId, dto.cardId);
+    await this.validateDebitCard(userId, dto.debitCardId);
+    if (dto.cardId && dto.debitCardId)
+      throw new BadRequestException(
+        'Não é possível vincular cartão de crédito e cartão de débito ao mesmo tempo.',
+      );
     if (
       dto.cardId &&
       Math.round(dto.amount * 100) < (dto.cardInstallments ?? 1)
@@ -89,8 +95,16 @@ export class FixedExpensesService {
       );
       if (dto.cardId && dto.cardId !== expense.cardId)
         await this.validateCard(userId, dto.cardId);
+      if (dto.debitCardId && dto.debitCardId !== expense.debitCardId)
+        await this.validateDebitCard(userId, dto.debitCardId);
       const paymentCardId =
         dto.cardId === undefined ? expense.cardId : dto.cardId;
+      const paymentDebitCardId =
+        dto.debitCardId === undefined ? expense.debitCardId : dto.debitCardId;
+      if (paymentCardId && paymentDebitCardId)
+        throw new BadRequestException(
+          'Não é possível vincular cartão de crédito e cartão de débito ao mesmo tempo.',
+        );
       if (
         paymentCardId &&
         Math.round((dto.amount ?? expense.amount) * 100) <
@@ -102,6 +116,8 @@ export class FixedExpensesService {
       if (
         expense.isPaid &&
         ((dto.cardId !== undefined && dto.cardId !== expense.cardId) ||
+          (dto.debitCardId !== undefined &&
+            dto.debitCardId !== expense.debitCardId) ||
           (dto.cardInstallments !== undefined &&
             dto.cardInstallments !== (expense.cardInstallments ?? 1)))
       )
@@ -167,7 +183,7 @@ export class FixedExpensesService {
     }
   }
 
-  /** Impede vínculos com cartões de outro usuário ou já arquivados. */
+  /** Impede vínculos com cartões de crédito de outro usuário ou já arquivados. */
   private async validateCard(userId: string, cardId?: string | null) {
     if (!cardId) return;
     const card = await this.cards.detail(userId, cardId);
@@ -175,6 +191,12 @@ export class FixedExpensesService {
       throw new BadRequestException(
         'Este cartão está arquivado. Escolha outro cartão.',
       );
+  }
+
+  /** Impede vínculos com cartões de débito de outro usuário ou já arquivados. */
+  private async validateDebitCard(userId: string, debitCardId?: string | null) {
+    if (!debitCardId || !this.debitCards) return;
+    await this.debitCards.resolveReference(userId, debitCardId, false);
   }
 
   private async prepareFixedExpenses(userId: string) {

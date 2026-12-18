@@ -45,6 +45,7 @@ export class FixedExpensePaymentService {
         category: expenseData.category,
         description: `Despesa fixa: ${expenseData.name}`,
         type: TransactionType.EXPENSE,
+        debitCardId: expenseData.debitCardId ?? null,
         userId,
       },
       this.encryptionService,
@@ -70,6 +71,9 @@ export class FixedExpensePaymentService {
           actualDate: paidAt.toISOString().slice(0, 10),
           actualAmount: expenseData.amount,
           transactionId,
+          ...(expenseData.debitCardId
+            ? { debitCardId: expenseData.debitCardId }
+            : {}),
         }),
     );
   }
