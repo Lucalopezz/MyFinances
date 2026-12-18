@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { todayKey } from 'src/common/date/civil-date';
+import { FixedExpenseAutoDebitService } from '../../fixed-expenses/services/fixed-expense-auto-debit.service';
 import { FixedExpenseRecurrenceService } from '../../fixed-expenses/services/fixed-expense-recurrence.service';
 import {
   expenseNotification,
@@ -15,11 +16,16 @@ export class NotificationSyncService {
   constructor(
     private readonly repository: NotificationSyncRepository,
     private readonly recurrence: FixedExpenseRecurrenceService,
+    @Optional() private readonly autoDebit?: FixedExpenseAutoDebitService,
   ) {}
 
-  /** A entrada autenticada no app renova ciclos antes da avaliação de vencimentos. */
+  /** A entrada autenticada no app renova ciclos e processa débitos automáticos vencidos antes de avaliar avisos. */
   async synchronize(userId: string) {
-    await this.recurrence.refreshRecurringExpenses(userId);
+    if (this.autoDebit) {
+      await this.autoDebit.processDueAutoDebits(userId);
+    } else {
+      await this.recurrence.refreshRecurringExpenses(userId);
+    }
     return this.evaluate(userId);
   }
 

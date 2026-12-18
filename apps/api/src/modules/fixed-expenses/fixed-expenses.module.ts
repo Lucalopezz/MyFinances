@@ -9,32 +9,27 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { AuthModule } from '../auth/auth.module';
 import { FixedExpenseErrorHandler } from './errors/fixed-expense-error.handler';
 import { FixedExpenseRecurrenceModule } from './fixed-expense-recurrence.module';
+import { FixedExpenseAutoDebitModule } from './fixed-expense-auto-debit.module';
 import { FixedExpenseNotificationService } from './services/fixed-expense-notification.service';
-import { FixedExpensePaymentService } from './services/fixed-expense-payment.service';
-import { FixedExpenseRawFieldsService } from './services/fixed-expense-raw-fields.service';
-import { FixedExpensePaymentsRepository } from './repositories/fixed-expense-payments.repository';
 
 @Module({
   controllers: [FixedExpensesController],
   providers: [
     FixedExpensesService,
-    FixedExpensePaymentsRepository,
-    FixedExpensePaymentService,
     FixedExpenseNotificationService,
-    FixedExpenseRawFieldsService,
     FixedExpenseErrorHandler,
   ],
   exports: [
     FixedExpensesService,
     FixedExpenseRecurrenceModule,
-    FixedExpensePaymentService,
+    FixedExpenseAutoDebitModule,
     FixedExpenseNotificationService,
-    FixedExpenseRawFieldsService,
     FixedExpenseErrorHandler,
   ],
   imports: [
     PrismaModule,
     FixedExpenseRecurrenceModule,
+    FixedExpenseAutoDebitModule,
     EncryptionModule,
     CategoriesModule,
     CardsModule,

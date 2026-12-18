@@ -18,6 +18,8 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 
 import {
   Select,
@@ -34,11 +36,17 @@ import {
 import { DialogFormActions } from "@/components/common/dialog-form-actions";
 import { CategorySelect } from "@/components/category/category-select";
 import { categoryReferenceSchema } from "@/schemas/category.schema";
-import type { FixedExpense } from "@/models/fixed-expense.model";
+import type {
+  AutoDebitMethod,
+  FixedExpense,
+} from "@/models/fixed-expense.model";
 import { toDateInputValue } from "@/utils/date";
 
+import Link from "next/link";
 import { getCards } from "@/actions/cards/cards";
-import type { CreditCard } from "@/models/card.model";
+import { getDebitCards } from "@/actions/cards/debit-cards";
+import type { CreditCard, DebitCard } from "@/models/card.model";
+import { formatDebitCardLabel } from "@/utils/debit-card";
 import { formatCurrency } from "@/utils/formatters";
 
 interface FixedExpenseDialogProps {
@@ -46,25 +54,63 @@ interface FixedExpenseDialogProps {
   fixedExpense?: FixedExpense;
 }
 
-const formSchema = z.object({
-  name: z.string().min(3, { message: "Nome deve ter pelo menos 3 caracteres" }),
-  amount: z.number().min(0.01, { message: "Valor deve ser maior que zero" }),
-  category: categoryReferenceSchema,
-  dueDate: z.string().min(1, { message: "Selecione uma data de vencimento" }),
-  cardId: z.string().nullable().optional(),
-  cardInstallments: z
-    .number()
-    .int()
-    .min(1, "Informe pelo menos uma parcela")
-    .max(60, "Use até 60 parcelas"),
-  recurrence: z.string().min(1, { message: "Selecione a recorrência" }),
-});
+const formSchema = z
+  .object({
+    name: z
+      .string()
+      .min(3, { message: "Nome deve ter pelo menos 3 caracteres" }),
+    amount: z.number().min(0.01, { message: "Valor deve ser maior que zero" }),
+    category: categoryReferenceSchema,
+    dueDate: z.string().min(1, { message: "Selecione uma data de vencimento" }),
+    cardId: z.string().nullable().optional(),
+    debitCardId: z.string().nullable().optional(),
+    cardInstallments: z
+      .number()
+      .int()
+      .min(1, "Informe pelo menos uma parcela")
+      .max(60, "Use até 60 parcelas"),
+    recurrence: z.string().min(1, { message: "Selecione a recorrência" }),
+    autoDebitEnabled: z.boolean(),
+    autoDebitMethod: z
+      .enum(["AUTOMATIC_PIX", "DEBIT", "CREDIT"])
+      .nullable()
+      .optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.cardId && value.debitCardId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["debitCardId"],
+        message:
+          "Não é possível vincular cartão de crédito e cartão de débito ao mesmo tempo.",
+      });
+    }
+    if (value.autoDebitEnabled) {
+      if (!value.autoDebitMethod) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["autoDebitMethod"],
+          message: "Selecione a modalidade do débito automático.",
+        });
+        return;
+      }
+      if (value.autoDebitMethod === "CREDIT" && !value.cardId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["cardId"],
+          message:
+            "Selecione um cartão de crédito ativo para o débito automático no crédito.",
+        });
+      }
+    }
+  });
 
 function getInitialValues(fixedExpense?: FixedExpense): FormData {
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   return {
     cardId: fixedExpense?.cardId ?? null,
+    debitCardId: fixedExpense?.debitCardId ?? null,
     cardInstallments: fixedExpense?.cardInstallments ?? 1,
     name: fixedExpense?.name ?? "",
     amount: fixedExpense?.amount ?? 0,
@@ -73,6 +119,10 @@ function getInitialValues(fixedExpense?: FixedExpense): FormData {
       ? toDateInputValue(fixedExpense.dueDate)
       : toDateInputValue(tomorrow),
     recurrence: fixedExpense?.recurrence ?? "MONTHLY",
+    autoDebitEnabled: Boolean(fixedExpense?.autoDebitEnabled),
+    autoDebitMethod: fixedExpense?.autoDebitEnabled
+      ? (fixedExpense?.autoDebitMethod ?? "AUTOMATIC_PIX")
+      : null,
   };
 }
 
@@ -85,9 +135,11 @@ export function FixedExpenseDialog({
   const { createFixedExpense, isLoading } = useCreateFixedExpense();
   const { updateFixedExpense, isLoading: isUpdating } = useUpdateFixedExpense();
   const [cards, setCards] = useState<CreditCard[]>([]);
+  const [debitCards, setDebitCards] = useState<DebitCard[]>([]);
   const [cardError, setCardError] = useState("");
   const [loadingCards, setLoadingCards] = useState(true);
   const isEditing = Boolean(fixedExpense?.id);
+  const paymentLocked = Boolean(fixedExpense?.isPaid);
 
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
@@ -103,15 +155,19 @@ export function FixedExpenseDialog({
     // atual dos cartões e permite tentar novamente após uma falha anterior.
     // O token permanece no servidor; fechar descarta a resposta em andamento.
     let active = true;
-    getCards()
-      .then((items) => {
-        if (active) setCards(items);
-      })
-      .catch(() => {
-        if (active)
+    Promise.allSettled([getCards(), getDebitCards()])
+      .then(([creditResult, debitResult]) => {
+        if (!active) return;
+        if (creditResult.status === "fulfilled") {
+          setCards(creditResult.value);
+        } else {
           setCardError(
             "Não foi possível carregar os cartões. Tente abrir o formulário novamente.",
           );
+        }
+        if (debitResult.status === "fulfilled") {
+          setDebitCards(debitResult.value);
+        }
       })
       .finally(() => {
         if (active) setLoadingCards(false);
@@ -120,19 +176,80 @@ export function FixedExpenseDialog({
       active = false;
     };
   }, []);
+
   const cardId = form.watch("cardId");
   const total = form.watch("amount");
   const installments = form.watch("cardInstallments");
+  const autoDebitEnabled = form.watch("autoDebitEnabled");
+  const autoDebitMethod = form.watch("autoDebitMethod");
+  const activeCreditCards = cards.filter((card) => !card.archived);
+  const activeDebitCards = debitCards.filter((card) => !card.archived);
+
+  function handleAutoDebitToggle(enabled: boolean) {
+    form.setValue("autoDebitEnabled", enabled, { shouldValidate: true });
+    if (!enabled) {
+      form.setValue("autoDebitMethod", null, { shouldValidate: true });
+      return;
+    }
+    // Preserva modalidade coerente com eventual cartão já selecionado antes de ligar o toggle.
+    const defaultMethod: AutoDebitMethod = cardId
+      ? "CREDIT"
+      : form.getValues("debitCardId")
+        ? "DEBIT"
+        : "AUTOMATIC_PIX";
+    handleAutoDebitMethodChange(defaultMethod);
+  }
+
+  function handleAutoDebitMethodChange(method: AutoDebitMethod) {
+    form.setValue("autoDebitMethod", method, { shouldValidate: true });
+    if (method === "AUTOMATIC_PIX") {
+      form.setValue("cardId", null);
+      form.setValue("debitCardId", null);
+      form.setValue("cardInstallments", 1);
+    } else if (method === "DEBIT") {
+      form.setValue("cardId", null);
+      form.setValue("cardInstallments", 1);
+    } else if (method === "CREDIT") {
+      form.setValue("debitCardId", null);
+    }
+  }
 
   async function onSubmit(data: FormData) {
+    const normalized: Omit<FixedExpense, "id"> = {
+      name: data.name,
+      amount: data.amount,
+      category: data.category,
+      dueDate: data.dueDate,
+      recurrence: data.recurrence,
+      autoDebitEnabled: data.autoDebitEnabled,
+      autoDebitMethod: data.autoDebitEnabled
+        ? (data.autoDebitMethod ?? null)
+        : null,
+      cardId:
+        data.autoDebitEnabled && data.autoDebitMethod !== "CREDIT"
+          ? null
+          : (data.cardId ?? null),
+      debitCardId:
+        data.autoDebitEnabled && data.autoDebitMethod !== "DEBIT"
+          ? null
+          : data.cardId
+            ? null
+            : (data.debitCardId ?? null),
+      cardInstallments:
+        (!data.autoDebitEnabled && data.cardId) ||
+        (data.autoDebitEnabled && data.autoDebitMethod === "CREDIT")
+          ? data.cardInstallments
+          : 1,
+    };
+
     try {
       if (fixedExpense?.id) {
         await updateFixedExpense({
           id: fixedExpense.id,
-          fixedExpense: data,
+          fixedExpense: normalized,
         });
       } else {
-        await createFixedExpense(data);
+        await createFixedExpense(normalized);
       }
 
       setOpen(false);
@@ -141,10 +258,14 @@ export function FixedExpenseDialog({
     }
   }
 
+  const showCreditInstallments =
+    (!autoDebitEnabled && Boolean(cardId)) ||
+    (autoDebitEnabled && autoDebitMethod === "CREDIT");
+
   return (
     <DialogContent
       className={cn(
-        "sm:max-w-[425px]",
+        "sm:max-w-[460px]",
         "max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain sm:max-h-[calc(100dvh-4rem)]",
         "bg-[#2C3344] border-none",
         "text-white",
@@ -178,7 +299,9 @@ export function FixedExpenseDialog({
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  {cardId ? "Valor total da contratação" : "Valor"}
+                  {showCreditInstallments
+                    ? "Valor total da contratação"
+                    : "Valor"}
                 </FormLabel>
                 <FormControl>
                   <Input
@@ -200,7 +323,9 @@ export function FixedExpenseDialog({
             render={({ field }) => (
               <FormItem>
                 <FormLabel>
-                  {cardId ? "Data da renovação" : "Data de vencimento"}
+                  {showCreditInstallments
+                    ? "Data da renovação"
+                    : "Data de vencimento"}
                 </FormLabel>
                 <FormControl>
                   <Input type="date" {...field} />
@@ -249,48 +374,291 @@ export function FixedExpenseDialog({
             )}
           />
 
-          <FormField
-            control={form.control}
-            name="cardId"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Forma de pagamento</FormLabel>
-                <Select
-                  value={field.value ?? "direct"}
-                  onValueChange={(value) =>
-                    field.onChange(value === "direct" ? null : value)
-                  }
-                  disabled={loadingCards || Boolean(fixedExpense?.isPaid)}
-                >
-                  <FormControl>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecione o pagamento" />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    <SelectItem value="direct">Pagamento direto</SelectItem>
-                    {cards.map((card) => (
-                      <SelectItem
-                        key={card.id}
-                        value={card.id}
-                        disabled={card.archived}
-                      >
-                        {card.name}
-                        {card.archived ? " (arquivado)" : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FormMessage />
-              </FormItem>
+          <div className="space-y-3 rounded-lg border border-slate-600/60 bg-slate-800/40 p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <Label htmlFor="auto-debit-switch" className="text-sm font-medium">
+                  Débito automático
+                </Label>
+                <p className="text-xs text-slate-300">
+                  Lança a despesa automaticamente na data de vencimento.
+                </p>
+              </div>
+              <Switch
+                id="auto-debit-switch"
+                aria-label="Débito automático"
+                checked={autoDebitEnabled}
+                disabled={paymentLocked}
+                onCheckedChange={handleAutoDebitToggle}
+              />
+            </div>
+            {paymentLocked && (
+              <p className="text-xs text-amber-200">
+                O ciclo atual já foi pago. Desfaça ou estorne o pagamento (ou
+                aguarde a próxima renovação) para alterar a modalidade.
+              </p>
             )}
-          />
+          </div>
+
+          {autoDebitEnabled ? (
+            <>
+              <FormField
+                control={form.control}
+                name="autoDebitMethod"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Modalidade do débito automático</FormLabel>
+                    <Select
+                      value={field.value ?? "AUTOMATIC_PIX"}
+                      onValueChange={(value) => {
+                        // Radix Select pode emitir string vazia ao montar; ignoramos para preservar o padrão.
+                        if (!value) return;
+                        handleAutoDebitMethodChange(value as AutoDebitMethod);
+                      }}
+                      disabled={paymentLocked}
+                    >
+                      <FormControl>
+                        <SelectTrigger aria-label="Modalidade do débito automático">
+                          <SelectValue placeholder="Selecione a modalidade" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="AUTOMATIC_PIX">
+                          Pix automático
+                        </SelectItem>
+                        <SelectItem value="DEBIT">Débito</SelectItem>
+                        <SelectItem value="CREDIT">
+                          Cartão de crédito
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              {autoDebitMethod === "CREDIT" && (
+                <FormField
+                  control={form.control}
+                  name="cardId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Cartão de crédito</FormLabel>
+                      <Select
+                        value={field.value ?? ""}
+                        onValueChange={(value) =>
+                          field.onChange(value || null)
+                        }
+                        disabled={loadingCards || paymentLocked}
+                      >
+                        <FormControl>
+                          <SelectTrigger aria-label="Cartão de crédito">
+                            <SelectValue placeholder="Selecione um cartão de crédito" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {cards.map((card) => (
+                            <SelectItem
+                              key={card.id}
+                              value={card.id}
+                              disabled={card.archived}
+                            >
+                              {card.name}
+                              {card.archived ? " (arquivado)" : ""}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {activeCreditCards.length === 0 && !cardError && (
+                        <p className="text-xs text-slate-300">
+                          <Link
+                            href="/cards"
+                            className="text-blue-300 hover:underline"
+                          >
+                            Cadastrar cartão de crédito em Cartões →
+                          </Link>
+                        </p>
+                      )}
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+
+              {autoDebitMethod === "DEBIT" && (
+                <FormField
+                  control={form.control}
+                  name="debitCardId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Cartão de débito (opcional)</FormLabel>
+                      <Select
+                        value={field.value ?? "none"}
+                        onValueChange={(value) =>
+                          field.onChange(value === "none" ? null : value)
+                        }
+                        disabled={loadingCards || paymentLocked}
+                      >
+                        <FormControl>
+                          <SelectTrigger aria-label="Cartão de débito (opcional)">
+                            <SelectValue placeholder="Sem cartão de débito" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="none">
+                            Sem cartão de débito
+                          </SelectItem>
+                          {debitCards
+                            .filter(
+                              (card) =>
+                                !card.archived ||
+                                card.id === fixedExpense?.debitCardId,
+                            )
+                            .map((card) => (
+                              <SelectItem
+                                key={card.id}
+                                value={card.id}
+                                disabled={
+                                  card.archived &&
+                                  card.id !== fixedExpense?.debitCardId
+                                }
+                              >
+                                {formatDebitCardLabel(card)}
+                              </SelectItem>
+                            ))}
+                        </SelectContent>
+                      </Select>
+                      {activeDebitCards.length === 0 && (
+                        <p className="text-xs text-slate-300">
+                          <Link
+                            href="/cards?tab=debit"
+                            className="text-blue-300 hover:underline"
+                          >
+                            Cadastrar cartão de débito em Cartões →
+                          </Link>
+                        </p>
+                      )}
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+
+              <p className="text-xs text-slate-300">
+                O lançamento ocorrerá automaticamente na data de vencimento e
+                você receberá avisos no sininho antes e após a execução.
+              </p>
+            </>
+          ) : (
+            <>
+              <FormField
+                control={form.control}
+                name="cardId"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Forma de pagamento</FormLabel>
+                    <Select
+                      value={field.value ?? "direct"}
+                      onValueChange={(value) => {
+                        const nextCardId = value === "direct" ? null : value;
+                        field.onChange(nextCardId);
+                        // Cartão de crédito e débito são mutuamente exclusivos.
+                        if (nextCardId) form.setValue("debitCardId", null);
+                      }}
+                      disabled={loadingCards || paymentLocked}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Selecione o pagamento" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="direct">
+                          Pagamento direto
+                        </SelectItem>
+                        {cards.map((card) => (
+                          <SelectItem
+                            key={card.id}
+                            value={card.id}
+                            disabled={card.archived}
+                          >
+                            {card.name}
+                            {card.archived ? " (arquivado)" : ""}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              {!cardId && (
+                <FormField
+                  control={form.control}
+                  name="debitCardId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Cartão de débito (opcional)</FormLabel>
+                      <Select
+                        value={field.value ?? "none"}
+                        onValueChange={(value) =>
+                          field.onChange(value === "none" ? null : value)
+                        }
+                        disabled={loadingCards || paymentLocked}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Sem cartão de débito" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="none">
+                            Sem cartão de débito
+                          </SelectItem>
+                          {debitCards
+                            .filter(
+                              (card) =>
+                                !card.archived ||
+                                card.id === fixedExpense?.debitCardId,
+                            )
+                            .map((card) => (
+                              <SelectItem
+                                key={card.id}
+                                value={card.id}
+                                disabled={
+                                  card.archived &&
+                                  card.id !== fixedExpense?.debitCardId
+                                }
+                              >
+                                {formatDebitCardLabel(card)}
+                              </SelectItem>
+                            ))}
+                        </SelectContent>
+                      </Select>
+                      {activeDebitCards.length === 0 && (
+                        <p className="text-xs text-slate-300">
+                          <Link
+                            href="/cards?tab=debit"
+                            className="text-blue-300 hover:underline"
+                          >
+                            Cadastrar cartão de débito em Cartões →
+                          </Link>
+                        </p>
+                      )}
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+            </>
+          )}
+
           {cardError && (
             <p role="alert" className="text-sm text-red-300">
               {cardError}
             </p>
           )}
-          {cardId && (
+          {showCreditInstallments && (
             <>
               <FormField
                 control={form.control}
@@ -303,7 +671,7 @@ export function FixedExpenseDialog({
                         type="number"
                         min="1"
                         max="60"
-                        disabled={Boolean(fixedExpense?.isPaid)}
+                        disabled={paymentLocked}
                         value={field.value}
                         onChange={(event) =>
                           field.onChange(Number(event.target.value))
@@ -319,8 +687,10 @@ export function FixedExpenseDialog({
                 {formatCurrency(
                   Math.ceil((total * 100) / Math.max(1, installments)) / 100,
                 )}{" "}
-                por parcela. Confirme a compra a cada renovação; o saldo muda
-                quando a fatura é paga.
+                por parcela.{" "}
+                {autoDebitEnabled
+                  ? "A compra será lançada automaticamente no cartão na data de vencimento; o saldo muda quando a fatura é paga."
+                  : "Confirme a compra a cada renovação; o saldo muda quando a fatura é paga."}
               </p>
             </>
           )}

@@ -48,6 +48,7 @@ export class FixedExpensePaymentsRepository {
     userId: string,
     expense: FixedExpense,
     purchaseId: string,
+    paidAt: Date = new Date(),
   ) {
     await tx.cardPurchase.update({
       where: { id: purchaseId, userId },
@@ -56,9 +57,26 @@ export class FixedExpensePaymentsRepository {
         fixedExpenseDueDate: expense.dueDate,
       },
     });
+    // Resolve avisos pendentes do ciclo na mesma transação, sem tocar em AUTO_DEBIT_SUCCEEDED.
+    await tx.notification.updateMany({
+      where: {
+        userId,
+        sourceExpenseId: expense.id,
+        dueDateKey: expense.dueDate.toISOString().slice(0, 10),
+        event: { in: ['UPCOMING', 'OVERDUE', 'AUTO_DEBIT_FAILED'] },
+        OR: [{ resolvedAt: null }, { resolvedAt: { isSet: false } }],
+      },
+      data: { resolvedAt: new Date(), resolution: 'PAID', read: true },
+    });
     return tx.fixedExpense.update({
       where: { id: expense.id, userId },
-      data: { paidAt: new Date(), paidCardPurchaseId: purchaseId },
+      data: {
+        paidAt,
+        paidCardPurchaseId: purchaseId,
+        autoDebitSkippedDueDate: null,
+        lastAutoDebitFailedDueDate: null,
+        lastAutoDebitFailureReason: null,
+      },
     });
   }
 
@@ -91,7 +109,12 @@ export class FixedExpensePaymentsRepository {
       });
       const expense = await tx.fixedExpense.update({
         where: { id: expenseData.id, userId },
-        data: { isPaid: true },
+        data: {
+          isPaid: true,
+          autoDebitSkippedDueDate: null,
+          lastAutoDebitFailedDueDate: null,
+          lastAutoDebitFailureReason: null,
+        },
       });
       await this.rawFieldsService.setPaymentFields(
         tx,
@@ -99,13 +122,14 @@ export class FixedExpensePaymentsRepository {
         paidAt,
         transaction.id,
       );
-      // O pagamento resolve os avisos do ciclo na mesma transação financeira.
-      // O histórico permanece disponível, mas deixa de contar como pendência.
+      // O pagamento resolve os avisos pendentes do ciclo na mesma transação financeira.
+      // Mantemos AUTO_DEBIT_SUCCEEDED aberto para que o usuário leia a confirmação.
       await tx.notification.updateMany({
         where: {
           userId,
           sourceExpenseId: expenseData.id,
           dueDateKey: expenseData.dueDate.toISOString().slice(0, 10),
+          event: { in: ['UPCOMING', 'OVERDUE', 'AUTO_DEBIT_FAILED'] },
           OR: [{ resolvedAt: null }, { resolvedAt: { isSet: false } }],
         },
         data: { resolvedAt: new Date(), resolution: 'PAID', read: true },
@@ -153,7 +177,14 @@ export class FixedExpensePaymentsRepository {
       });
       const expense = await tx.fixedExpense.update({
         where: { id: expenseData.id, userId },
-        data: { isPaid: false },
+        data: {
+          isPaid: false,
+          // Ao desfazer manualmente um débito automático, marca o ciclo como ignorado
+          // para não relançar imediatamente na próxima leitura; o próximo ciclo volta ao normal.
+          ...(expenseData.autoDebitEnabled
+            ? { autoDebitSkippedDueDate: expenseData.dueDate }
+            : {}),
+        },
       });
       await this.rawFieldsService.clearPaymentFields(tx, expenseData.id);
       return { ...expense, paidAt: null, paidTransactionId: null };

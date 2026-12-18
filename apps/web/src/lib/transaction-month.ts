@@ -17,7 +17,7 @@ export function transactionMonthUrl(
   filters: TransactionSearchFilters = {},
 ) {
   const params = new URLSearchParams({ month });
-  for (const key of ["type", "category", "search"] as const) {
+  for (const key of ["type", "category", "debitCardId", "search"] as const) {
     if (filters[key]) params.set(key, filters[key]);
   }
   return `/transactions?${params}`;

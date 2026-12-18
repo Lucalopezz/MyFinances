@@ -19,15 +19,23 @@ export class FixedExpensePaymentService {
   /**
    * Confirma o ciclo atual: pagamento direto gera despesa e recibo; no cartão gera compra.
    * O repository mantém a alteração da despesa e seus vínculos na mesma transação de banco.
+   * Em lançamentos automáticos, options permite preservar a data civil de vencimento e a origem.
    */
-  async markAsPaid(expenseData: FixedExpense, userId: string) {
+  async markAsPaid(
+    expenseData: FixedExpense,
+    userId: string,
+    options?: { paidAtDateKey?: string; description?: string },
+  ) {
     if (expenseData.isPaid) {
       return expenseData;
     }
 
     // Registrar no cartão cria compromisso; a despesa realizada nasce ao pagar a fatura.
     if (expenseData.cardId && this.cards)
-      return this.chargeCardExpense(userId, expenseData.id);
+      return this.chargeCardExpense(userId, expenseData.id, {
+        purchaseDateKey: options?.paidAtDateKey,
+        description: options?.description,
+      });
 
     await this.categories.resolveReference(
       expenseData.category,
@@ -36,15 +44,17 @@ export class FixedExpensePaymentService {
     );
     // Meio-dia UTC preserva o dia civil de São Paulo ao converter a data para exibição;
     // meia-noite UTC apareceria como o dia anterior nesse fuso.
-    const paidAt = new Date(`${todayKey()}T12:00:00Z`);
+    const dateKey = options?.paidAtDateKey ?? todayKey();
+    const paidAt = new Date(`${dateKey}T12:00:00Z`);
 
     const encryptedTransactionData = buildEncryptedTransactionData(
       {
         value: expenseData.amount,
         date: paidAt,
         category: expenseData.category,
-        description: `Despesa fixa: ${expenseData.name}`,
+        description: options?.description ?? `Despesa fixa: ${expenseData.name}`,
         type: TransactionType.EXPENSE,
+        debitCardId: expenseData.debitCardId ?? null,
         userId,
       },
       this.encryptionService,
@@ -70,32 +80,49 @@ export class FixedExpensePaymentService {
           actualDate: paidAt.toISOString().slice(0, 10),
           actualAmount: expenseData.amount,
           transactionId,
+          ...(expenseData.debitCardId
+            ? { debitCardId: expenseData.debitCardId }
+            : {}),
         }),
     );
   }
 
   /** Coordena a contratação recorrente: compra, parcelas e competência confirmam juntas. */
-  async chargeCardExpense(userId: string, expenseId: string) {
+  async chargeCardExpense(
+    userId: string,
+    expenseId: string,
+    options?: { purchaseDateKey?: string; description?: string },
+  ) {
     return this.repository.transaction(async (tx) => {
       const expense = await this.repository.findExpense(tx, userId, expenseId);
       if (!expense?.cardId || !this.cards)
         throw new BadRequestException('Selecione um cartão para esta despesa.');
       if (expense.isPaid) return expense;
+      const purchaseDate = options?.purchaseDateKey ?? todayKey();
+      const paidAt = options?.purchaseDateKey
+        ? new Date(`${options.purchaseDateKey}T12:00:00Z`)
+        : new Date();
       await this.repository.claimCardCharge(tx, userId, expense);
       const purchase = await this.cards.createPurchase(
         userId,
         expense.cardId,
         {
-          description: `Despesa fixa: ${expense.name}`,
+          description: options?.description ?? `Despesa fixa: ${expense.name}`,
           amount: expense.amount,
-          date: todayKey(),
+          date: purchaseDate,
           category: expense.category,
           installments: expense.cardInstallments ?? 1,
         },
         tx,
       );
       // O contexto tx atravessa CardsService: falha de limite desfaz também o claim.
-      return this.repository.linkCardCharge(tx, userId, expense, purchase.id);
+      return this.repository.linkCardCharge(
+        tx,
+        userId,
+        expense,
+        purchase.id,
+        paidAt,
+      );
     });
   }
 

@@ -19,6 +19,7 @@ import type {
 } from "@/models/transaction.model";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
 
 function searchParams(filters: TransactionSearchFilters) {
   const params = new URLSearchParams();
@@ -33,6 +34,8 @@ function searchParams(filters: TransactionSearchFilters) {
     categoryReferenceSchema.safeParse(filters.category).success
   )
     params.set("category", filters.category);
+  if (filters.debitCardId && OBJECT_ID_PATTERN.test(filters.debitCardId))
+    params.set("debitCardId", filters.debitCardId);
   if (filters.search?.trim())
     params.set("search", filters.search.trim().slice(0, 100));
   return params;

@@ -389,4 +389,176 @@ describe('Planejamento e realização financeira pela API', () => {
       await context.db.transaction.count({ where: { userId: user.id } }),
     ).toBe(0);
   });
+
+  it('cadastra, edita e arquiva cartão de débito, vincula em despesa e rejeita em receita', async () => {
+    const created = await context
+      .http()
+      .post('/debit-cards')
+      .auth(user.token, { type: 'bearer' })
+      .send({
+        name: 'Nubank Débito',
+        institution: 'Nubank',
+        lastFourDigits: '1234',
+      })
+      .expect(201);
+    expect(created.body).toMatchObject({
+      name: 'Nubank Débito',
+      institution: 'Nubank',
+      lastFourDigits: '1234',
+      archived: false,
+    });
+
+    await context
+      .http()
+      .patch(`/debit-cards/${created.body.id}`)
+      .auth(other.token, { type: 'bearer' })
+      .send({ name: 'Invasão' })
+      .expect(404);
+
+    await context
+      .http()
+      .patch(`/debit-cards/${created.body.id}`)
+      .auth(user.token, { type: 'bearer' })
+      .send({ name: 'Nu Conta' })
+      .expect(200)
+      .expect(({ body }) => expect(body.name).toBe('Nu Conta'));
+
+    // Receitas não podem receber cartão de débito.
+    await context
+      .http()
+      .post('/transactions')
+      .auth(user.token, { type: 'bearer' })
+      .send({
+        type: 'INCOME',
+        value: 500,
+        date: today,
+        category: 'SALARY',
+        debitCardId: created.body.id,
+      })
+      .expect(400);
+
+    // Despesa no débito impacta saldo imediatamente e pode ser filtrada.
+    const tx = await context
+      .http()
+      .post('/transactions')
+      .auth(user.token, { type: 'bearer' })
+      .send({
+        type: 'EXPENSE',
+        value: 75,
+        date: today,
+        category: 'FOOD',
+        description: 'Padaria',
+        debitCardId: created.body.id,
+      })
+      .expect(201);
+    expect(tx.body.debitCardId).toBe(created.body.id);
+
+    await context
+      .http()
+      .get('/transactions/search')
+      .auth(user.token, { type: 'bearer' })
+      .query({ debitCardId: created.body.id })
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.data).toHaveLength(1);
+        expect(body.data[0].id).toBe(tx.body.id);
+      });
+
+    // Arquivar bloqueia novos vínculos, mas preserva listagem e histórico.
+    await context
+      .http()
+      .delete(`/debit-cards/${created.body.id}`)
+      .auth(user.token, { type: 'bearer' })
+      .expect(200);
+
+    await context
+      .http()
+      .post('/transactions')
+      .auth(user.token, { type: 'bearer' })
+      .send({
+        type: 'EXPENSE',
+        value: 20,
+        date: today,
+        category: 'FOOD',
+        debitCardId: created.body.id,
+      })
+      .expect(400);
+  });
+
+  it('efetiva débito automático via HTTP, emite notificação e evita relançamento após desfazer', async () => {
+    const debitCard = await context
+      .http()
+      .post('/debit-cards')
+      .auth(user.token, { type: 'bearer' })
+      .send({ name: 'Itaú Débito', lastFourDigits: '4455' })
+      .expect(201);
+
+    // Rejeita combinação inválida (Pix automático com cartão de débito).
+    await context
+      .http()
+      .post('/fixed-expenses')
+      .auth(user.token, { type: 'bearer' })
+      .send({
+        name: 'Inválida',
+        amount: 50,
+        category: 'UTILITIES',
+        dueDate: today,
+        recurrence: 'MONTHLY',
+        autoDebitEnabled: true,
+        autoDebitMethod: 'AUTOMATIC_PIX',
+        debitCardId: debitCard.body.id,
+      })
+      .expect(400);
+
+    // Cria despesa fixa em débito automático vencendo hoje -> lança automaticamente.
+    const expense = await context
+      .http()
+      .post('/fixed-expenses')
+      .auth(user.token, { type: 'bearer' })
+      .send({
+        name: 'Internet Fibra',
+        amount: 120,
+        category: 'UTILITIES',
+        dueDate: today,
+        recurrence: 'MONTHLY',
+        autoDebitEnabled: true,
+        autoDebitMethod: 'DEBIT',
+        debitCardId: debitCard.body.id,
+      })
+      .expect(201);
+    expect(expense.body.isPaid).toBe(true);
+    expect(expense.body.paidTransactionId).toBeTruthy();
+
+    const feed = await context
+      .http()
+      .get('/notifications')
+      .auth(user.token, { type: 'bearer' })
+      .expect(200);
+    expect(feed.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          sourceExpenseId: expense.body.id,
+          event: 'AUTO_DEBIT_SUCCEEDED',
+          type: 'INFO',
+        }),
+      ]),
+    );
+
+    // Desfazer pagamento automático não dispara novo débito na próxima leitura.
+    await context
+      .http()
+      .patch(`/fixed-expenses/${expense.body.id}/payment`)
+      .auth(user.token, { type: 'bearer' })
+      .send({ isPaid: false })
+      .expect(200);
+
+    const listed = await context
+      .http()
+      .get('/fixed-expenses')
+      .auth(user.token, { type: 'bearer' })
+      .expect(200);
+    expect(
+      listed.body.find((item: { id: string }) => item.id === expense.body.id),
+    ).toMatchObject({ isPaid: false });
+  });
 });

@@ -44,3 +44,20 @@ export type CreditCard = CardInput & {
   })[];
   invoices: CardInvoice[];
 };
+
+export type DebitCardInput = {
+  name: string;
+  institution?: string | null;
+  lastFourDigits?: string | null;
+};
+
+export type DebitCard = {
+  id: string;
+  name: string;
+  institution: string | null;
+  lastFourDigits: string | null;
+  archived: boolean;
+  archivedAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+};

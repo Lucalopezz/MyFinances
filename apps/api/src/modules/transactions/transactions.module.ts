@@ -2,6 +2,7 @@ import { TransactionQueriesService } from './services/transaction-queries.servic
 import { PrismaModule } from 'src/infrastructure/prisma/prisma.module';
 import { EncryptionModule } from 'src/infrastructure/encryption/encryption.module';
 import { CategoriesModule } from '../categories/categories.module';
+import { CardsModule } from '../cards/cards.module';
 import { Module } from '@nestjs/common';
 import { TransactionsService } from './transactions.service';
 import { TransactionsController } from './transactions.controller';
@@ -16,6 +17,12 @@ import { TransactionsRepository } from './repositories/transactions.repository';
     TransactionQueriesService,
   ],
   exports: [TransactionQueriesService],
-  imports: [PrismaModule, EncryptionModule, CategoriesModule, AuthModule],
+  imports: [
+    PrismaModule,
+    EncryptionModule,
+    CategoriesModule,
+    CardsModule,
+    AuthModule,
+  ],
 })
 export class TransactionsModule {}

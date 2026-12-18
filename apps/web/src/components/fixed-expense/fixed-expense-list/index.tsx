@@ -15,6 +15,13 @@ import { StatusBadge } from "@/components/common/status-badge";
 import { Dialog } from "@/components/ui/dialog";
 import { FixedExpenseDialog } from "@/components/fixed-expense/fixed-expense-dialog";
 import { useCategories } from "@/providers/category-provider";
+import { useDebitCards } from "@/hooks/queries/useDebitCards";
+import type { DebitCard } from "@/models/card.model";
+import { formatDebitCardBadge } from "@/utils/debit-card";
+import {
+  formatAutoDebitBadge,
+  hasActiveAutoDebitFailure,
+} from "@/utils/auto-debit";
 import { formatCurrency, formatShortDate } from "@/utils/formatters";
 
 interface FixedExpenseListProps {
@@ -24,6 +31,7 @@ interface FixedExpenseListProps {
 export function FixedExpenseList({ fixedExpenses }: FixedExpenseListProps) {
   const { deleteFixedExpense } = useDeleteFixedExpense();
   const { markAsPaid } = useMarkFixedExpenseAsPaid();
+  const { data: debitCards = [] } = useDebitCards();
 
   return (
     <ResponsiveList
@@ -32,6 +40,7 @@ export function FixedExpenseList({ fixedExpenses }: FixedExpenseListProps) {
       renderDesktopRow={(expense) => (
         <DesktopFixedExpenseRow
           expense={expense}
+          debitCards={debitCards}
           deleteAction={deleteFixedExpense}
           markAsPaidAction={markAsPaid}
         />
@@ -39,6 +48,7 @@ export function FixedExpenseList({ fixedExpenses }: FixedExpenseListProps) {
       renderMobileCard={(expense) => (
         <MobileFixedExpenseCard
           expense={expense}
+          debitCards={debitCards}
           deleteAction={deleteFixedExpense}
           markAsPaidAction={markAsPaid}
         />
@@ -49,10 +59,12 @@ export function FixedExpenseList({ fixedExpenses }: FixedExpenseListProps) {
 
 function DesktopFixedExpenseRow({
   expense,
+  debitCards,
   deleteAction,
   markAsPaidAction,
 }: {
   expense: FixedExpense;
+  debitCards: DebitCard[];
   deleteAction: (id: string) => Promise<void>;
   markAsPaidAction: (payload: {
     id: string;
@@ -60,10 +72,21 @@ function DesktopFixedExpenseRow({
   }) => Promise<unknown>;
 }) {
   const { categoryLabel } = useCategories();
+  const debitCardBadge = formatDebitCardBadge(expense.debitCardId, debitCards);
+  const autoDebitBadge = formatAutoDebitBadge(
+    expense.autoDebitEnabled,
+    expense.autoDebitMethod,
+  );
+  const autoDebitFailed = hasActiveAutoDebitFailure(expense);
   return (
     <TableRow className="border-b border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800">
-      <TableCell className="py-4 whitespace-nowrap font-medium text-gray-900 dark:text-gray-100">
-        {expense.name}
+      <TableCell className="py-4 font-medium text-gray-900 dark:text-gray-100">
+        <div>{expense.name}</div>
+        {autoDebitBadge && (
+          <span className="mt-0.5 block text-xs font-medium text-emerald-700 dark:text-emerald-400">
+            {autoDebitBadge}
+          </span>
+        )}
         {expense.cardId && (
           <Link
             href={`/cards?cardId=${encodeURIComponent(expense.cardId)}`}
@@ -71,6 +94,21 @@ function DesktopFixedExpenseRow({
           >
             No cartão · {expense.cardInstallments ?? 1} parcela(s)
           </Link>
+        )}
+        {debitCardBadge && (
+          <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">
+            {debitCardBadge}
+          </span>
+        )}
+        {autoDebitFailed && (
+          <p
+            role="alert"
+            className="mt-1 max-w-xs whitespace-normal text-xs font-normal text-red-600 dark:text-red-400"
+          >
+            Falha no débito automático:{" "}
+            {expense.lastAutoDebitFailureReason ||
+              "Revise a forma de pagamento ou pague manualmente."}
+          </p>
         )}
       </TableCell>
       <TableCell className="py-4 whitespace-nowrap text-red-600 dark:text-red-400 font-medium">
@@ -103,10 +141,12 @@ function DesktopFixedExpenseRow({
 
 function MobileFixedExpenseCard({
   expense,
+  debitCards,
   deleteAction,
   markAsPaidAction,
 }: {
   expense: FixedExpense;
+  debitCards: DebitCard[];
   deleteAction: (id: string) => Promise<void>;
   markAsPaidAction: (payload: {
     id: string;
@@ -114,10 +154,16 @@ function MobileFixedExpenseCard({
   }) => Promise<unknown>;
 }) {
   const { categoryLabel } = useCategories();
+  const debitCardBadge = formatDebitCardBadge(expense.debitCardId, debitCards);
+  const autoDebitBadge = formatAutoDebitBadge(
+    expense.autoDebitEnabled,
+    expense.autoDebitMethod,
+  );
+  const autoDebitFailed = hasActiveAutoDebitFailure(expense);
   return (
     <MobileListCard
       title={expense.name}
-      meta={`${expense.cardId ? "Renovação" : "Vencimento"}: ${formatShortDate(expense.dueDate)}${expense.cardId ? ` · ${expense.cardInstallments ?? 1} parcela(s) no cartão` : ""}`}
+      meta={`${expense.cardId ? "Renovação" : "Vencimento"}: ${formatShortDate(expense.dueDate)}${expense.cardId ? ` · ${expense.cardInstallments ?? 1} parcela(s) no cartão` : ""}${debitCardBadge ? ` · ${debitCardBadge}` : ""}`}
       amount={formatCurrency(expense.amount)}
       amountClassName="text-red-600 dark:text-red-400"
       footerLeft={
@@ -130,7 +176,20 @@ function MobileFixedExpenseCard({
               {categoryLabel(expense.category)}
             </StatusBadge>
             <FixedExpensePaymentBadge expense={expense} />
+            {autoDebitBadge && (
+              <StatusBadge tone="green">{autoDebitBadge}</StatusBadge>
+            )}
           </div>
+          {autoDebitFailed && (
+            <p
+              role="alert"
+              className="text-xs text-red-600 dark:text-red-400"
+            >
+              Falha no débito automático:{" "}
+              {expense.lastAutoDebitFailureReason ||
+                "Revise a forma de pagamento ou pague manualmente."}
+            </p>
+          )}
           {expense.cardId && (
             <Link
               href={`/cards?cardId=${encodeURIComponent(expense.cardId)}`}
@@ -202,13 +261,21 @@ function FixedExpenseActions({
 }
 
 function FixedExpensePaymentBadge({ expense }: { expense: FixedExpense }) {
-  return expense.isPaid ? (
-    <StatusBadge tone="green">
-      {expense.paidCardPurchaseId ? "Registrado no cartão" : "Pago"}
-    </StatusBadge>
-  ) : (
-    <StatusBadge tone="yellow">Pendente</StatusBadge>
-  );
+  if (expense.isPaid) {
+    return (
+      <StatusBadge tone="green">
+        {expense.paidCardPurchaseId ? "Registrado no cartão" : "Pago"}
+      </StatusBadge>
+    );
+  }
+  if (hasActiveAutoDebitFailure(expense)) {
+    return (
+      <span className="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-800 dark:bg-red-950/60 dark:text-red-300">
+        Falha no débito automático
+      </span>
+    );
+  }
+  return <StatusBadge tone="yellow">Pendente</StatusBadge>;
 }
 
 function getFixedExpenseKey(expense: FixedExpense) {

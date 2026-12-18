@@ -63,7 +63,12 @@ describe('FixedExpensePaymentService', () => {
     });
     expect(tx.fixedExpense.update).toHaveBeenCalledWith({
       where: { id: expenseId, userId },
-      data: { isPaid: true },
+      data: expect.objectContaining({
+        isPaid: true,
+        autoDebitSkippedDueDate: null,
+        lastAutoDebitFailedDueDate: null,
+        lastAutoDebitFailureReason: null,
+      }),
     });
     expect(rawFields.setPaymentFields).toHaveBeenCalledWith(
       tx,
@@ -93,5 +98,61 @@ describe('FixedExpensePaymentService', () => {
       where: { id: transactionId, userId },
     });
     expect(rawFields.clearPaymentFields).toHaveBeenCalledWith(tx, expenseId);
+  });
+
+  it('propagates debitCardId from fixed expense to the generated transaction and calendar receipt', async () => {
+    const userId = '64f000000000000000000001';
+    const expenseId = '64f000000000000000000031';
+    const debitCardId = '64f000000000000000000055';
+    const transactionId = '64f000000000000000000011';
+    const expense = {
+      id: expenseId,
+      userId,
+      name: 'Internet',
+      dueDate: new Date('2026-09-05T12:00:00Z'),
+      recurrence: 'MONTHLY',
+      amount: 99.9,
+      category: 'UTILITIES',
+      isPaid: false,
+      debitCardId,
+    };
+    const tx = {
+      notification: { updateMany: jest.fn(async () => ({ count: 0 })) },
+      transaction: { create: jest.fn(async () => ({ id: transactionId })) },
+      calendarReceipt: {
+        create: jest.fn(
+          async (_arg: { data: { encryptedData: string } }) => ({}),
+        ),
+      },
+      fixedExpense: {
+        updateMany: jest.fn(async () => ({ count: 1 })),
+        update: jest.fn(async ({ data }) => ({ ...expense, ...data })),
+      },
+    };
+    const prisma = { $transaction: jest.fn(async (callback) => callback(tx)) };
+    const rawFields = {
+      getPaidTransactionId: jest.fn(async () => transactionId),
+      setPaymentFields: jest.fn(async () => undefined),
+      clearPaymentFields: jest.fn(async () => undefined),
+    };
+    const service = new FixedExpensePaymentService(
+      { resolveReference: jest.fn(async () => ({})) } as never,
+      new FixedExpensePaymentsRepository(prisma as never, rawFields as never),
+      { encrypt: (value: unknown) => JSON.stringify(value) } as never,
+    );
+
+    await service.markAsPaid(expense as never, userId);
+
+    expect(tx.transaction.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId,
+        type: 'EXPENSE',
+        debitCardId,
+      }),
+    });
+    const receiptCall = tx.calendarReceipt.create.mock.calls[0][0];
+    expect(JSON.parse(receiptCall.data.encryptedData)).toMatchObject({
+      debitCardId,
+    });
   });
 });

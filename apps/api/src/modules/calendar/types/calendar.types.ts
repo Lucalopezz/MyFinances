@@ -1,3 +1,5 @@
+import { AutoDebitMethodValue } from '../../fixed-expenses/domain/auto-debit-rules';
+
 /** Contrato interno da agenda; nenhuma regra depende dos DTOs HTTP. */
 export type CalendarEvent = {
   id: string;
@@ -12,6 +14,8 @@ export type CalendarEvent = {
   actualDate?: string;
   actualAmount?: number;
   transactionId?: string;
+  autoDebitEnabled?: boolean;
+  autoDebitMethod?: AutoDebitMethodValue | null;
 };
 
 /** Apenas os campos necessários para compor previsões são expostos ao domínio. */
@@ -22,6 +26,8 @@ export type CalendarExpense = {
   recurrenceDay?: number | null;
   cardId?: string | null;
   cardInstallments?: number | null;
+  autoDebitEnabled?: boolean | null;
+  autoDebitMethod?: AutoDebitMethodValue | null;
   isPaid: boolean;
   name: string;
   amount: number;

@@ -29,6 +29,7 @@ function parseFilters(
 ): TransactionSearchFilters {
   const type = first(params.type);
   const category = first(params.category);
+  const debitCardId = first(params.debitCardId);
   const search = first(params.search)?.trim().slice(0, 100);
 
   return {
@@ -37,6 +38,10 @@ function parseFilters(
     category: categoryReferenceSchema.safeParse(category).success
       ? category
       : undefined,
+    debitCardId:
+      debitCardId && /^[a-f\d]{24}$/i.test(debitCardId)
+        ? debitCardId
+        : undefined,
     search: search || undefined,
   };
 }

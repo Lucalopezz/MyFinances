@@ -9,6 +9,7 @@ import {
 import type { CalendarEvent } from "@/models/calendar.model";
 import { useCategories } from "@/providers/category-provider";
 import { formatCurrency } from "@/utils/formatters";
+import { formatAutoDebitBadge } from "@/utils/auto-debit";
 import { shortDate } from "./calendar-utils";
 import { Button } from "@/components/ui/button";
 export function EventList({
@@ -37,6 +38,10 @@ export function EventList({
       {events.map((event) => {
         const income = event.type === "INCOME";
         const settled = event.status === "SETTLED";
+        const autoDebitBadge = formatAutoDebitBadge(
+          event.autoDebitEnabled,
+          event.autoDebitMethod,
+        );
         return (
           <li key={event.id} className="flex items-start gap-3 py-4">
             <span
@@ -62,21 +67,28 @@ export function EventList({
                 {categoryLabel(event.category)} · {shortDate(event.dueDate)}
               </p>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium ${settled ? "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300" : event.status === "OVERDUE" ? "bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300" : "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"}`}
-                >
-                  {settled && <Check className="size-3" />}
-                  {settled
-                    ? income
-                      ? "Recebido"
-                      : "Pago"
-                    : event.status === "OVERDUE"
-                      ? "Vencido"
-                      : "Previsto"}
-                  {settled && event.actualDate
-                    ? ` em ${shortDate(event.actualDate)}`
-                    : ""}
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium ${settled ? "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300" : event.status === "OVERDUE" ? "bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300" : "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"}`}
+                  >
+                    {settled && <Check className="size-3" />}
+                    {settled
+                      ? income
+                        ? "Recebido"
+                        : "Pago"
+                      : event.status === "OVERDUE"
+                        ? "Vencido"
+                        : "Previsto"}
+                    {settled && event.actualDate
+                      ? ` em ${shortDate(event.actualDate)}`
+                      : ""}
+                  </span>
+                  {autoDebitBadge && (
+                    <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                      {autoDebitBadge}
+                    </span>
+                  )}
+                </div>
                 {!settled &&
                   (income ? (
                     <Button

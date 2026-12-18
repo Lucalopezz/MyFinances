@@ -1,6 +1,12 @@
 import { TransactionQueriesService } from './services/transaction-queries.service';
 import { CategoriesService } from '../categories/categories.service';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { DebitCardsService } from '../cards/services/debit-cards.service';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import {
   CreateTransactionDto,
   TransactionsQueryDto,
@@ -26,10 +32,20 @@ export class TransactionsService {
     private readonly repository: TransactionsRepository,
     private readonly encryptionService: FinancialDataEncryptionService,
     private readonly queries: TransactionQueriesService,
+    @Optional() private readonly debitCards?: DebitCardsService,
   ) {}
 
   async createTransaction(dto: CreateTransactionDto, userId: string) {
     await this.categories.resolveReference(dto.category, userId, dto.type);
+    const debitCardId = dto.type === 'EXPENSE' ? (dto.debitCardId ?? null) : null;
+    if (dto.type === 'INCOME' && dto.debitCardId) {
+      throw new BadRequestException(
+        'Cartão de débito só pode ser vinculado a despesas.',
+      );
+    }
+    if (debitCardId && this.debitCards) {
+      await this.debitCards.resolveReference(userId, debitCardId, false);
+    }
     const transaction = await this.repository.create(
       buildEncryptedTransactionData(
         {
@@ -38,6 +54,7 @@ export class TransactionsService {
           category: dto.category,
           description: dto.description,
           type: dto.type,
+          debitCardId,
           userId,
         },
         this.encryptionService,
@@ -106,6 +123,21 @@ export class TransactionsService {
       (!dto.category || dto.category === currentTransaction.category) &&
         dto.type === currentTransaction.type,
     );
+    if (dto.type === 'INCOME' && dto.debitCardId) {
+      throw new BadRequestException(
+        'Cartão de débito só pode ser vinculado a despesas.',
+      );
+    }
+    if (dto.type === 'EXPENSE' && dto.debitCardId && this.debitCards) {
+      // Permite preservar um cartão arquivado se o usuário não mudou o vínculo existente.
+      const preserveArchived =
+        dto.debitCardId === currentTransaction.debitCardId;
+      await this.debitCards.resolveReference(
+        userId,
+        dto.debitCardId,
+        preserveArchived,
+      );
+    }
     const transaction = await this.repository.updateOwned(
       id,
       userId,

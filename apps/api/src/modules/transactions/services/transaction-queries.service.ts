@@ -1,8 +1,9 @@
 import { matchesTransaction } from '../domain/transaction-search';
 import { parseSearchCursor } from '../helpers/transaction-search-cursor';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { CategoriesService } from '../../categories/categories.service';
+import { DebitCardsService } from '../../cards/services/debit-cards.service';
 import { FinancialDataEncryptionService } from 'src/infrastructure/encryption/financial-data-encryption.service';
 import {
   TransactionSearchDto,
@@ -26,6 +27,7 @@ export class TransactionQueriesService {
     private readonly categories: CategoriesService,
     private readonly repository: TransactionsRepository,
     private readonly encryptionService: FinancialDataEncryptionService,
+    @Optional() private readonly debitCards?: DebitCardsService,
   ) {}
 
   /** Lê um período realizado para indicadores, sem expor registros criptografados. */
@@ -100,15 +102,26 @@ export class TransactionQueriesService {
    * O cursor marca o último resultado devolvido, com data e ID para desempatar a ordenação.
    */
   async searchTransactions(query: TransactionSearchDto, userId: string) {
-    const { limit, category, search, type, startDate, endDate } = query;
+    const { limit, category, search, type, debitCardId, startDate, endDate } =
+      query;
     if (category)
       await this.categories.resolveReference(category, userId, type, true);
+    if (debitCardId && this.debitCards)
+      await this.debitCards.resolveReference(userId, debitCardId, true);
     const catalog = search ? await this.categories.list(userId) : [];
     // Vincula o cursor ao dono e aos filtros. Ele é um marcador de continuação,
     // não uma autorização: as consultas ao repository continuam filtrando por userId.
     const fingerprint = createHash('sha256')
       .update(
-        JSON.stringify({ userId, category, search, type, startDate, endDate }),
+        JSON.stringify({
+          userId,
+          category,
+          search,
+          type,
+          debitCardId,
+          startDate,
+          endDate,
+        }),
       )
       .digest('hex');
     const cursor = query.cursor
@@ -134,6 +147,7 @@ export class TransactionQueriesService {
         {
           userId,
           type,
+          debitCardId,
           startDateIndex,
           endDateIndex,
           position,

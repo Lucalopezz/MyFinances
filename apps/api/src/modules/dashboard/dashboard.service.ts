@@ -1,8 +1,9 @@
 import { DashboardMetrics } from './domain/dashboard-metrics';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { DashboardQueryDto } from './dto/dashboard.dto';
 import { MonthlyComparisonDto } from './dto/monthly-comparison.dto';
 import { CalendarService } from '../calendar/services/calendar.service';
+import { FixedExpenseAutoDebitService } from '../fixed-expenses/services/fixed-expense-auto-debit.service';
 import { todayKey } from 'src/common/date/civil-date';
 import { DecryptedTransaction } from '../transactions/mappers/transaction-encryption.mapper';
 import { TransactionQueriesService } from '../transactions/services/transaction-queries.service';
@@ -14,6 +15,7 @@ export class DashboardService {
     private readonly transactionsQuery: TransactionQueriesService,
     private readonly calendar: CalendarService,
     private readonly metrics: DashboardMetrics,
+    @Optional() private readonly autoDebit?: FixedExpenseAutoDebitService,
   ) {}
 
   /** Reutiliza a agenda para que cartões e recorrências tenham a mesma previsão em todas as telas. */
@@ -158,11 +160,12 @@ export class DashboardService {
     };
   }
 
-  private findTransactionsByPeriod(
+  private async findTransactionsByPeriod(
     userId: string,
     startDate: Date,
     endDate: Date,
   ): Promise<DecryptedTransaction[]> {
+    await this.autoDebit?.processDueAutoDebits(userId);
     return this.transactionsQuery.findByPeriod(userId, startDate, endDate);
   }
 }

@@ -28,7 +28,9 @@ import type {
 } from "@/models/transaction.model";
 import { parseDateOnly } from "@/utils/date";
 import { getCards } from "@/actions/cards/cards";
-import type { CreditCard } from "@/models/card.model";
+import { getDebitCards } from "@/actions/cards/debit-cards";
+import type { CreditCard, DebitCard } from "@/models/card.model";
+import { formatDebitCardLabel } from "@/utils/debit-card";
 import { Input } from "@/components/ui/input";
 
 export type { Transaction } from "@/models/transaction.model";
@@ -40,8 +42,9 @@ const TransactionSchema = z
     date: z.date(),
     category: categoryReferenceSchema,
     description: z.string().default(""),
-    paymentMethod: z.enum(["CASH", "CREDIT"]),
+    paymentMethod: z.enum(["CASH", "DEBIT", "CREDIT"]),
     cardId: z.string().optional(),
+    debitCardId: z.string().optional(),
     installments: z.coerce.number().int().min(1).max(60),
   })
   .refine(
@@ -67,6 +70,8 @@ function getInitialValues(
   mode: "create" | "edit" | "duplicate" = "create",
 ): TransactionFormValues {
   const type = transaction?.type ?? TRANSACTION_TYPES.EXPENSE;
+  const hasDebitCard =
+    type === TRANSACTION_TYPES.EXPENSE && Boolean(transaction?.debitCardId);
 
   return {
     type,
@@ -77,8 +82,9 @@ function getInitialValues(
         : parseDateOnly(transaction.date),
     category: transaction?.category ?? CATEGORY_BY_TYPE[type][0],
     description: transaction?.description ?? "",
-    paymentMethod: "CASH",
+    paymentMethod: hasDebitCard ? "DEBIT" : "CASH",
     cardId: "",
+    debitCardId: hasDebitCard ? (transaction?.debitCardId ?? "") : "",
     installments: 1,
   };
 }
@@ -93,7 +99,11 @@ export const TransactionDialog = ({
   showTrigger = true,
 }: TransactionDialogProps) => {
   const [cardError, setCardError] = useState("");
+  const [debitCardError, setDebitCardError] = useState("");
   const [cards, setCards] = useState<CreditCard[]>([]);
+  const [debitCards, setDebitCards] = useState<DebitCard[]>([]);
+  const preservedDebitCardId =
+    mode === "edit" ? (transaction?.debitCardId ?? undefined) : undefined;
   const {
     control,
     register,
@@ -112,6 +122,34 @@ export const TransactionDialog = ({
       reset(getInitialValues(transaction, mode));
     }
   }, [open, reset, transaction, mode]);
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setDebitCardError("");
+    getDebitCards()
+      .then((items) => {
+        if (!active) return;
+        // Mantém cartões ativos e preserva um cartão arquivado apenas quando
+        // ele já pertence ao lançamento atualmente em edição.
+        setDebitCards(
+          items.filter(
+            (card) => !card.archived || card.id === preservedDebitCardId,
+          ),
+        );
+      })
+      .catch(() => {
+        if (active) {
+          setDebitCards([]);
+          setDebitCardError(
+            "Não foi possível carregar os cartões de débito. Você ainda pode salvar sem selecionar um cartão.",
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, preservedDebitCardId]);
+
   useEffect(() => {
     if (!open || mode === "edit") return;
     let active = true;
@@ -132,14 +170,26 @@ export const TransactionDialog = ({
       active = false;
     };
   }, [open, mode]);
+  const currentType = watch("type");
+  const currentPaymentMethod = watch("paymentMethod");
   const isCredit =
-    watch("paymentMethod") === "CREDIT" && watch("type") === "EXPENSE";
+    mode !== "edit" &&
+    currentPaymentMethod === "CREDIT" &&
+    currentType === "EXPENSE";
+  const isDebit =
+    currentPaymentMethod === "DEBIT" && currentType === "EXPENSE";
 
   const handleFormSubmit = async (data: TransactionFormValues) => {
+    const isExpense = data.type === "EXPENSE";
     const payload: Transaction = {
       ...data,
       value: data.value,
       date: format(data.date, "yyyy-MM-dd"),
+      // Cartão de débito só se aplica a despesas pagas no débito; demais casos limpam o vínculo.
+      debitCardId:
+        isExpense && data.paymentMethod === "DEBIT" && data.debitCardId
+          ? data.debitCardId
+          : null,
     };
 
     try {
@@ -204,7 +254,7 @@ export const TransactionDialog = ({
             suggest={mode !== "edit"}
             key={`${open}-${mode}-${transaction?.id ?? "new"}`}
           />
-          {mode !== "edit" && watch("type") === "EXPENSE" && (
+          {currentType === "EXPENSE" && (
             <div className="grid gap-4 rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
               <label className="grid gap-2 text-sm font-medium">
                 Forma de pagamento
@@ -213,9 +263,51 @@ export const TransactionDialog = ({
                   {...register("paymentMethod")}
                 >
                   <option value="CASH">À vista</option>
-                  <option value="CREDIT">Cartão de crédito</option>
+                  <option value="DEBIT">Cartão de débito</option>
+                  {mode !== "edit" && (
+                    <option value="CREDIT">Cartão de crédito</option>
+                  )}
                 </select>
               </label>
+              {isDebit && (
+                <>
+                  <label className="grid gap-2 text-sm font-medium">
+                    Cartão de débito (opcional)
+                    <select
+                      className="h-10 rounded-md border bg-white px-3 dark:bg-slate-900"
+                      {...register("debitCardId")}
+                    >
+                      <option value="">Sem cartão específico</option>
+                      {debitCards.map((card) => (
+                        <option value={card.id} key={card.id}>
+                          {formatDebitCardLabel(card)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {debitCardError && (
+                    <p role="alert" className="text-sm text-amber-600 dark:text-amber-400">
+                      {debitCardError}
+                    </p>
+                  )}
+                  {!debitCardError &&
+                    debitCards.filter((card) => !card.archived).length ===
+                      0 && (
+                      <p className="text-sm text-slate-500">
+                        <Link
+                          href="/cards?tab=debit"
+                          className="text-blue-500 hover:underline"
+                        >
+                          Cadastrar cartão de débito em Cartões →
+                        </Link>
+                      </p>
+                    )}
+                  <p className="text-xs text-slate-500">
+                    O pagamento no débito gera uma despesa comum e atualiza o
+                    saldo imediatamente, sem gerar fatura.
+                  </p>
+                </>
+              )}
               {isCredit && (
                 <>
                   <label className="grid gap-2 text-sm font-medium">

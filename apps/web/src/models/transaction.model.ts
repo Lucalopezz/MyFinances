@@ -10,8 +10,9 @@ export type Transaction = {
   createdAt?: string;
   updatedAt?: string;
   userId?: string;
-  paymentMethod?: "CASH" | "CREDIT";
+  paymentMethod?: "CASH" | "DEBIT" | "CREDIT";
   cardId?: string;
+  debitCardId?: string | null;
   installments?: number;
 };
 
@@ -32,6 +33,7 @@ export type TransactionSearchFilters = {
   endDate?: string;
   type?: TransactionType;
   category?: string;
+  debitCardId?: string;
   search?: string;
 };
 
@@ -54,7 +56,8 @@ export type TransactionFormValues = {
   date: Date;
   category: string;
   description: string;
-  paymentMethod: "CASH" | "CREDIT";
+  paymentMethod: "CASH" | "DEBIT" | "CREDIT";
   cardId?: string;
+  debitCardId?: string;
   installments: number;
 };

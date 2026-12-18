@@ -32,7 +32,18 @@ export async function updateTransactionAction(payload: UpdateTransactionPayload)
         category: payload.get("category") as string,
         type: payload.get("type") as Transaction["type"],
       }
-    : payload.transaction;
+    : {
+        value: payload.transaction.value,
+        date: payload.transaction.date,
+        description: payload.transaction.description,
+        category: payload.transaction.category,
+        type: payload.transaction.type,
+        // Receitas descartam qualquer cartão de débito; despesas enviam ID ou null.
+        debitCardId:
+          payload.transaction.type === "EXPENSE"
+            ? (payload.transaction.debitCardId ?? null)
+            : null,
+      };
 
   const updated = await updateTransaction(id, transactionData);
 

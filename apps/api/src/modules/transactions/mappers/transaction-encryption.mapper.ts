@@ -30,6 +30,9 @@ export function buildEncryptedTransactionData(
     encryptedData,
     dateIndex: buildDateIndex(input.date),
     type: input.type,
+    // Cartão de débito só se aplica a despesas; receitas gravam sempre null.
+    debitCardId:
+      input.type === 'EXPENSE' ? (input.debitCardId ?? null) : null,
     userId: input.userId,
   };
 }
@@ -52,13 +55,22 @@ export function buildEncryptedTransactionUpdateData(
     type: input.type ?? current.type,
   };
 
+  // Ao trocar uma despesa para receita, removemos automaticamente eventual cartão de débito.
+  const debitCardId =
+    merged.type === 'INCOME'
+      ? null
+      : input.debitCardId !== undefined
+        ? input.debitCardId
+        : (current.debitCardId ?? null);
+
   return {
     encryptedData: encryptSensitiveTransactionData(merged, encryptionService),
     dateIndex: buildDateIndex(merged.date),
     type: merged.type,
+    debitCardId,
   };
 }
-// Monta uma transação descriptpgrafando dados sensiveis
+// Monta uma transação descriptografando dados sensíveis
 export function decryptTransaction(
   transaction: EncryptedTransactionRecord,
   encryptionService: FinancialDataEncryptionService,
@@ -74,6 +86,7 @@ export function decryptTransaction(
       sensitiveData.description,
     ),
     type: transaction.type,
+    debitCardId: transaction.debitCardId ?? null,
     createdAt: transaction.createdAt,
     updatedAt: transaction.updatedAt,
     userId: transaction.userId,

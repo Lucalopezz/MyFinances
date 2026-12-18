@@ -58,6 +58,12 @@ export function fixedExpenseEvents(
                 category: expense.category,
                 type: 'EXPENSE',
                 status: scheduled.dueDate < today ? 'OVERDUE' : 'PENDING',
+                ...(expense.autoDebitEnabled && expense.autoDebitMethod
+                  ? {
+                      autoDebitEnabled: true,
+                      autoDebitMethod: expense.autoDebitMethod,
+                    }
+                  : {}),
               });
             }
           });
@@ -74,6 +80,12 @@ export function fixedExpenseEvents(
           category: expense.category,
           type: 'EXPENSE',
           status: settled ? 'SETTLED' : dueDate < today ? 'OVERDUE' : 'PENDING',
+          ...(expense.autoDebitEnabled && expense.autoDebitMethod
+            ? {
+                autoDebitEnabled: true,
+                autoDebitMethod: expense.autoDebitMethod,
+              }
+            : {}),
           ...(settled
             ? {
                 transactionId: expense.paidTransactionId ?? undefined,

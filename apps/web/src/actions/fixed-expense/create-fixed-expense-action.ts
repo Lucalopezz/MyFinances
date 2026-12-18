@@ -12,13 +12,24 @@ export async function createFixedExpenseAction(data: Omit<FixedExpense, "id">) {
     throw new Error("Falha ao criar despesa fixa");
   }
 
+  // Despesa em débito automático com vencimento hoje pode lançar transação ou compra no cartão imediatamente.
   revalidateTag("fixed-expenses");
+  revalidateTag("fixed-expense");
   revalidateTag("notifications");
   revalidateTag("forecast");
+  revalidateTag("transactions");
+  revalidateTag("dashboard");
+  revalidateTag("budgets");
+  revalidateTag("monthlyComparison");
+  revalidateTag("sixMonthComparison");
+  revalidateTag("cards");
+  revalidateTag("calendar");
   revalidatePath("/fixed-expenses");
+  revalidatePath("/transactions");
   revalidatePath("/dashboard");
   revalidatePath("/calendar");
-  revalidateTag("calendar");
+  revalidatePath("/cards");
+  revalidatePath("/comparative");
 
   return true;
 }

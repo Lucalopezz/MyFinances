@@ -154,7 +154,7 @@ Categorias de `EXPENSE`: `FOOD`, `TRANSPORT`, `ENTERTAINMENT`, `UTILITIES`, `HEA
 
 ### `POST /transactions`
 
-Cria uma transação.
+Cria uma transação. Despesas (`type: "EXPENSE"`) aceitam opcionalmente `debitCardId` (cartão de débito ativo do usuário); receitas (`type: "INCOME"`) rejeitam `debitCardId`.
 
 Entrada:
 
@@ -164,7 +164,8 @@ Entrada:
   "value": 120.5,
   "date": "2026-07-06",
   "category": "FOOD",
-  "description": "Mercado"
+  "description": "Mercado",
+  "debitCardId": "64f000000000000000000051"
 }
 ```
 
@@ -229,7 +230,7 @@ Resposta:
 
 Busca todo o histórico do usuário em ordem decrescente de data e ID. Recebe
 `cursor` opaco, `limit` (máximo `100`), `startDate`, `endDate`, `type`,
-`category` e `search` opcionais. Datas seguem `YYYY-MM-DD` e são inclusivas.
+`category`, `debitCardId` e `search` opcionais. Datas seguem `YYYY-MM-DD` e são inclusivas.
 Um cursor só pode ser reutilizado com os mesmos filtros e usuário.
 
 ```json
@@ -246,7 +247,7 @@ retorna total exato. `GET /transactions` mantém seu contrato paginado atual.
 ### `GET /transactions/summary`
 
 Exige `startDate` e `endDate` válidos e inclusivos (`YYYY-MM-DD`). Aceita os mesmos
-filtros opcionais `type`, `category` e `search` da busca. Retorna
+filtros opcionais `type`, `category`, `debitCardId` e `search` da busca. Retorna
 `{ totalIncome, totalExpense, balance, count }` considerando todos os resultados,
 independentemente da página da lista. O servidor percorre lotes de 100 registros
 com os índices de usuário/data, soma em centavos e retorna apenas os totais.
@@ -978,3 +979,40 @@ Despesas fixas aceitam `cardId: string | null` e `cardInstallments: number` (1�
 `GET /dashboard/forecast` compartilha a projeção de `/calendar`; retorna `pendingCardInvoices` separado de `pendingFixedExpenses` e `currentBalance` acumulado. Faturas pagas retornam `transactionIds`, usados para navegar aos lançamentos. Links `/cards?cardId=...` abrem o cartão da despesa fixa ou do evento no calendário.
 
 `GET /exports/status` inclui `downloadName`; o download fornece nome com mês e data de geração em Brasília, por exemplo `transacoes-outubro-2026-gerado-em-13-10-2026.pdf`. O front preserva o `Content-Disposition` e deixa o navegador usar esse nome.
+
+## Cartões de débito
+
+Todas as chamadas exigem Bearer JWT e são executadas no servidor pelas actions em `src/actions/cards/debit-cards.ts`, sempre sem cache compartilhado. Os campos sensíveis (`name`, `institution` e `lastFourDigits`) são criptografados em `encryptedData` no MongoDB e isolados por usuário; nunca há limite, fechamento, vencimento, anuidade ou fatura.
+
+| Método e rota | Entrada / resposta |
+| --- | --- |
+| `GET /debit-cards` | Lista cartões de débito do usuário (ativos e arquivados). Retorna `{ id, name, institution, lastFourDigits, archived, archivedAt, createdAt, updatedAt }`. |
+| `POST /debit-cards` | `{ name, institution?, lastFourDigits? }`; cadastra cartão de débito (`name` 1–80 chars, `institution` até 60 chars, `lastFourDigits` 4 dígitos numéricos). |
+| `PATCH /debit-cards/:id` | Atualiza parcialmente `name`, `institution` e `lastFourDigits` de um cartão ativo. |
+| `DELETE /debit-cards/:id` | Arquiva o cartão (`archivedAt`), impedindo novos vínculos e preservando a identificação no histórico. Retorna `{ message }`. |
+
+Despesas (`Transaction` com `type: "EXPENSE"`) e despesas fixas sem cartão de crédito aceitam `debitCardId: string | null`. Ao converter uma despesa para receita (`INCOME`), `debitCardId` é limpo automaticamente. Ao marcar uma despesa fixa como paga (manualmente ou em débito automático), o `debitCardId` é propagado para a `Transaction` e para o `CalendarReceipt`.
+
+## Débito automático em despesas fixas
+
+`POST /fixed-expenses` e `PATCH /fixed-expenses/:id` aceitam:
+
+- `autoDebitEnabled: boolean` (padrão `false`)
+- `autoDebitMethod: "AUTOMATIC_PIX" | "DEBIT" | "CREDIT" | null`
+- `debitCardId: string | null` (opcional em pagamento direto ou modalidade `DEBIT`; incompatível com `cardId`)
+
+Regras de validação e execução:
+
+- `autoDebitEnabled: false` exige `autoDebitMethod: null`.
+- `autoDebitEnabled: true` exige modalidade:
+  - `AUTOMATIC_PIX`: rejeita `cardId` e `debitCardId`.
+  - `DEBIT`: rejeita `cardId`; `debitCardId` é opcional.
+  - `CREDIT`: exige `cardId` (cartão de crédito ativo); rejeita `debitCardId`; usa `cardInstallments` (1–60).
+- Não é permitido alterar forma de pagamento, cartões ou débito automático enquanto o ciclo atual estiver pago (`isPaid: true`).
+- Ao atingir `dueDate` (dia civil de São Paulo), `FixedExpenseAutoDebitService` efetiva o lançamento automaticamente de forma idempotente em leituras/sincronizações (`GET /fixed-expenses`, `GET /fixed-expenses/:id`, `GET /notifications`, `POST /notifications/sync`, `GET /calendar`, `GET /dashboard`), usando `dueDate` (12:00 UTC) como data do lançamento:
+  - `AUTOMATIC_PIX` / `DEBIT`: cria `Transaction` (`EXPENSE`, criptografada) e `CalendarReceipt`.
+  - `CREDIT`: cria `CardPurchase` + `CardInstallment` (saldo só muda ao pagar a fatura).
+- Falhas esperadas (ex.: limite insuficiente ou cartão arquivado) ficam isoladas por despesa: mantêm `isPaid: false`, registram `lastAutoDebitFailedDueDate` e `lastAutoDebitFailureReason` (evitando retentativas em loop) e emitem notificação deduplicada `AUTO_DEBIT_FAILED` (`ALERT`).
+- Desfazer o pagamento (`PATCH /fixed-expenses/:id/payment` com `isPaid: false`) ou estornar a compra (`POST /cards/:id/purchases/:purchaseId/refund`) grava `autoDebitSkippedDueDate`, evitando relançamento imediato no mesmo ciclo e retomando normalmente na renovação seguinte.
+- Notificações de despesas em débito automático enviam lembrete prévio informativo (`UPCOMING`, tipo `INFO`), suprimem `OVERDUE` e registram `AUTO_DEBIT_SUCCEEDED` (`INFO`) ou `AUTO_DEBIT_FAILED` (`ALERT`) deduplicados em `NotificationDelivery`.
+- Eventos de despesa fixa retornados por `GET /calendar` incluem `autoDebitEnabled` e `autoDebitMethod` quando configurados.

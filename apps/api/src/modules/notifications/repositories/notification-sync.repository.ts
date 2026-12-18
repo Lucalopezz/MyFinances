@@ -1,19 +1,24 @@
 import { Injectable } from '@nestjs/common';
-import { FixedExpense, Prisma } from '@prisma/client';
+import {
+  FixedExpense,
+  NotificationEvent,
+  NotificationType,
+  Prisma,
+} from '@prisma/client';
 import { PrismaService } from 'src/infrastructure/prisma/prisma.service';
 
 type DeliveryKey = {
   userId: string;
   expenseId: string;
   dueDateKey: string;
-  event: 'UPCOMING' | 'OVERDUE';
+  event: NotificationEvent;
 };
 type NotificationData = {
   title: string;
   message: string;
-  type: 'ALERT' | 'REMINDER';
+  type: NotificationType;
   dueDateKey: string;
-  event: 'UPCOMING' | 'OVERDUE';
+  event: NotificationEvent;
 };
 
 /** Persiste estado, recibos e avisos usando a mesma transação de uma rodada. */

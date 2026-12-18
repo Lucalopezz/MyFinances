@@ -24,7 +24,17 @@ export async function createTransactionAction(transaction: Transaction) {
     });
     return { ...transaction, id: purchase.id };
   }
-  const created = await createTransaction(transaction);
+  // Débito e à vista criam uma transação comum imediata; apenas despesas aceitam debitCardId.
+  const created = await createTransaction({
+    value: transaction.value,
+    date: transaction.date,
+    category: transaction.category,
+    description: transaction.description,
+    type: transaction.type,
+    ...(transaction.type === "EXPENSE" && transaction.debitCardId
+      ? { debitCardId: transaction.debitCardId }
+      : {}),
+  });
 
   if (!created) {
     throw new Error("Falha ao criar transação");
