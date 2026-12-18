@@ -37,8 +37,11 @@ import { categoryReferenceSchema } from "@/schemas/category.schema";
 import type { FixedExpense } from "@/models/fixed-expense.model";
 import { toDateInputValue } from "@/utils/date";
 
+import Link from "next/link";
 import { getCards } from "@/actions/cards/cards";
-import type { CreditCard } from "@/models/card.model";
+import { getDebitCards } from "@/actions/cards/debit-cards";
+import type { CreditCard, DebitCard } from "@/models/card.model";
+import { formatDebitCardLabel } from "@/utils/debit-card";
 import { formatCurrency } from "@/utils/formatters";
 
 interface FixedExpenseDialogProps {
@@ -52,6 +55,7 @@ const formSchema = z.object({
   category: categoryReferenceSchema,
   dueDate: z.string().min(1, { message: "Selecione uma data de vencimento" }),
   cardId: z.string().nullable().optional(),
+  debitCardId: z.string().nullable().optional(),
   cardInstallments: z
     .number()
     .int()
@@ -65,6 +69,7 @@ function getInitialValues(fixedExpense?: FixedExpense): FormData {
   tomorrow.setDate(tomorrow.getDate() + 1);
   return {
     cardId: fixedExpense?.cardId ?? null,
+    debitCardId: fixedExpense?.debitCardId ?? null,
     cardInstallments: fixedExpense?.cardInstallments ?? 1,
     name: fixedExpense?.name ?? "",
     amount: fixedExpense?.amount ?? 0,
@@ -85,6 +90,7 @@ export function FixedExpenseDialog({
   const { createFixedExpense, isLoading } = useCreateFixedExpense();
   const { updateFixedExpense, isLoading: isUpdating } = useUpdateFixedExpense();
   const [cards, setCards] = useState<CreditCard[]>([]);
+  const [debitCards, setDebitCards] = useState<DebitCard[]>([]);
   const [cardError, setCardError] = useState("");
   const [loadingCards, setLoadingCards] = useState(true);
   const isEditing = Boolean(fixedExpense?.id);
@@ -103,15 +109,19 @@ export function FixedExpenseDialog({
     // atual dos cartões e permite tentar novamente após uma falha anterior.
     // O token permanece no servidor; fechar descarta a resposta em andamento.
     let active = true;
-    getCards()
-      .then((items) => {
-        if (active) setCards(items);
-      })
-      .catch(() => {
-        if (active)
+    Promise.allSettled([getCards(), getDebitCards()])
+      .then(([creditResult, debitResult]) => {
+        if (!active) return;
+        if (creditResult.status === "fulfilled") {
+          setCards(creditResult.value);
+        } else {
           setCardError(
             "Não foi possível carregar os cartões. Tente abrir o formulário novamente.",
           );
+        }
+        if (debitResult.status === "fulfilled") {
+          setDebitCards(debitResult.value);
+        }
       })
       .finally(() => {
         if (active) setLoadingCards(false);
@@ -257,9 +267,12 @@ export function FixedExpenseDialog({
                 <FormLabel>Forma de pagamento</FormLabel>
                 <Select
                   value={field.value ?? "direct"}
-                  onValueChange={(value) =>
-                    field.onChange(value === "direct" ? null : value)
-                  }
+                  onValueChange={(value) => {
+                    const nextCardId = value === "direct" ? null : value;
+                    field.onChange(nextCardId);
+                    // Cartão de crédito e débito são mutuamente exclusivos.
+                    if (nextCardId) form.setValue("debitCardId", null);
+                  }}
                   disabled={loadingCards || Boolean(fixedExpense?.isPaid)}
                 >
                   <FormControl>
@@ -289,6 +302,62 @@ export function FixedExpenseDialog({
             <p role="alert" className="text-sm text-red-300">
               {cardError}
             </p>
+          )}
+          {!cardId && (
+            <FormField
+              control={form.control}
+              name="debitCardId"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Cartão de débito (opcional)</FormLabel>
+                  <Select
+                    value={field.value ?? "none"}
+                    onValueChange={(value) =>
+                      field.onChange(value === "none" ? null : value)
+                    }
+                    disabled={loadingCards || Boolean(fixedExpense?.isPaid)}
+                  >
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Sem cartão de débito" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      <SelectItem value="none">Sem cartão de débito</SelectItem>
+                      {debitCards
+                        .filter(
+                          (card) =>
+                            !card.archived ||
+                            card.id === fixedExpense?.debitCardId,
+                        )
+                        .map((card) => (
+                          <SelectItem
+                            key={card.id}
+                            value={card.id}
+                            disabled={
+                              card.archived &&
+                              card.id !== fixedExpense?.debitCardId
+                            }
+                          >
+                            {formatDebitCardLabel(card)}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                  {debitCards.filter((card) => !card.archived).length === 0 && (
+                    <p className="text-xs text-slate-300">
+                      <Link
+                        href="/cards?tab=debit"
+                        className="text-blue-300 hover:underline"
+                      >
+                        Cadastrar cartão de débito em Cartões →
+                      </Link>
+                    </p>
+                  )}
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
           )}
           {cardId && (
             <>

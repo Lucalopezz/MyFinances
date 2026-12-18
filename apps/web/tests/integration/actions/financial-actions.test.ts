@@ -10,6 +10,12 @@ import {
   removeCard,
 } from "@/actions/cards/cards";
 import {
+  getDebitCards,
+  createDebitCard,
+  updateDebitCard,
+  removeDebitCard,
+} from "@/actions/cards/debit-cards";
+import {
   getCategories,
   getCategoryRules,
   saveCategory,
@@ -496,6 +502,46 @@ describe("Contratos de transações e autenticação", () => {
     });
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({
       targetDate: "2026-10-15",
+    });
+  });
+
+  it("gerencia cartões de débito sem cache compartilhado e envia débito como transação comum", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json([]));
+    expect(await getDebitCards()).toEqual([]);
+    expect(fetchMock.mock.calls[0][0]).toBe("http://backend.test/debit-cards");
+
+    await createDebitCard({
+      name: "Nubank Débito",
+      institution: "Nubank",
+      lastFourDigits: "1234",
+    });
+    expect(fetchMock.mock.calls[1][0]).toBe("http://backend.test/debit-cards");
+    expect(fetchMock.mock.calls[1][1]?.method).toBe("POST");
+    expect(revalidateTag).toHaveBeenCalledWith("debit-cards");
+
+    await updateDebitCard("card/1", { name: "Nu Conta" });
+    expect(fetchMock.mock.calls[2][0]).toBe(
+      "http://backend.test/debit-cards/card%2F1",
+    );
+    expect(fetchMock.mock.calls[2][1]?.method).toBe("PATCH");
+
+    await removeDebitCard("card/1");
+    expect(fetchMock.mock.calls[3][0]).toBe(
+      "http://backend.test/debit-cards/card%2F1",
+    );
+    expect(fetchMock.mock.calls[3][1]?.method).toBe("DELETE");
+
+    // Transação no débito cria Transaction comum (POST /transactions) com debitCardId.
+    fetchMock.mockClear();
+    await createTransactionAction({
+      ...transaction,
+      paymentMethod: "DEBIT",
+      debitCardId: "64f000000000000000000051",
+    });
+    expect(fetchMock.mock.calls[0][0]).toBe("http://backend.test/transactions");
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({
+      type: "EXPENSE",
+      debitCardId: "64f000000000000000000051",
     });
   });
 });

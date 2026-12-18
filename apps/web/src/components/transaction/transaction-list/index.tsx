@@ -26,6 +26,9 @@ import {
   useDeleteTransaction,
   useTransactions,
 } from "@/hooks/queries/useTransactions";
+import { useDebitCards } from "@/hooks/queries/useDebitCards";
+import type { DebitCard } from "@/models/card.model";
+import { formatDebitCardBadge } from "@/utils/debit-card";
 import { MobileListCard } from "@/components/common/mobile-list-card";
 import { ResponsiveList } from "@/components/common/responsive-list";
 import { StatusBadge } from "@/components/common/status-badge";
@@ -49,6 +52,7 @@ export function TransactionList({ transactions, page }: TransactionListProps) {
     page,
     transactions,
   );
+  const { data: debitCards = [] } = useDebitCards();
   const currentPageTransactions = Array.isArray(currentTransactions?.data)
     ? currentTransactions.data
     : [];
@@ -236,12 +240,14 @@ export function TransactionList({ transactions, page }: TransactionListProps) {
           <DesktopTransactionRow
             transaction={transaction}
             handleDelete={deleteTransaction}
+            debitCards={debitCards}
           />
         )}
         renderMobileCard={(transaction) => (
           <MobileTransactionCard
             transaction={transaction}
             handleDelete={deleteTransaction}
+            debitCards={debitCards}
           />
         )}
       />
@@ -301,11 +307,17 @@ function normalizeSearch(value: string) {
 export function DesktopTransactionRow({
   transaction,
   handleDelete,
+  debitCards = [],
 }: {
   transaction: Transaction;
   handleDelete: (id: string) => Promise<void>;
+  debitCards?: DebitCard[];
 }) {
   const categoryLabel = useCategories().categoryLabel(transaction.category);
+  const debitCardBadge = formatDebitCardBadge(
+    transaction.debitCardId,
+    debitCards,
+  );
 
   return (
     <TableRow className="border-b border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800">
@@ -313,7 +325,12 @@ export function DesktopTransactionRow({
         {formatShortDate(transaction.date)}
       </TableCell>
       <TableCell className="py-4 whitespace-nowrap font-medium text-gray-900 dark:text-gray-100">
-        {transaction.description}
+        <div>{transaction.description}</div>
+        {debitCardBadge && (
+          <span className="mt-0.5 block text-xs font-normal text-slate-500 dark:text-slate-400">
+            {debitCardBadge}
+          </span>
+        )}
       </TableCell>
       <TableCell className="py-4 whitespace-nowrap text-gray-700 dark:text-gray-300">
         {categoryLabel}
@@ -343,16 +360,26 @@ export function DesktopTransactionRow({
 export function MobileTransactionCard({
   transaction,
   handleDelete,
+  debitCards = [],
 }: {
   transaction: Transaction;
   handleDelete: (id: string) => Promise<void>;
+  debitCards?: DebitCard[];
 }) {
   const categoryLabel = useCategories().categoryLabel(transaction.category);
+  const debitCardBadge = formatDebitCardBadge(
+    transaction.debitCardId,
+    debitCards,
+  );
 
   return (
     <MobileListCard
       title={transaction.description}
-      meta={formatShortDate(transaction.date)}
+      meta={
+        debitCardBadge
+          ? `${formatShortDate(transaction.date)} · ${debitCardBadge}`
+          : formatShortDate(transaction.date)
+      }
       amount={formatTransactionValue(transaction)}
       amountClassName={
         transaction.type === "INCOME"

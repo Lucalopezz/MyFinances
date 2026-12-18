@@ -15,6 +15,9 @@ import { StatusBadge } from "@/components/common/status-badge";
 import { Dialog } from "@/components/ui/dialog";
 import { FixedExpenseDialog } from "@/components/fixed-expense/fixed-expense-dialog";
 import { useCategories } from "@/providers/category-provider";
+import { useDebitCards } from "@/hooks/queries/useDebitCards";
+import type { DebitCard } from "@/models/card.model";
+import { formatDebitCardBadge } from "@/utils/debit-card";
 import { formatCurrency, formatShortDate } from "@/utils/formatters";
 
 interface FixedExpenseListProps {
@@ -24,6 +27,7 @@ interface FixedExpenseListProps {
 export function FixedExpenseList({ fixedExpenses }: FixedExpenseListProps) {
   const { deleteFixedExpense } = useDeleteFixedExpense();
   const { markAsPaid } = useMarkFixedExpenseAsPaid();
+  const { data: debitCards = [] } = useDebitCards();
 
   return (
     <ResponsiveList
@@ -32,6 +36,7 @@ export function FixedExpenseList({ fixedExpenses }: FixedExpenseListProps) {
       renderDesktopRow={(expense) => (
         <DesktopFixedExpenseRow
           expense={expense}
+          debitCards={debitCards}
           deleteAction={deleteFixedExpense}
           markAsPaidAction={markAsPaid}
         />
@@ -39,6 +44,7 @@ export function FixedExpenseList({ fixedExpenses }: FixedExpenseListProps) {
       renderMobileCard={(expense) => (
         <MobileFixedExpenseCard
           expense={expense}
+          debitCards={debitCards}
           deleteAction={deleteFixedExpense}
           markAsPaidAction={markAsPaid}
         />
@@ -49,10 +55,12 @@ export function FixedExpenseList({ fixedExpenses }: FixedExpenseListProps) {
 
 function DesktopFixedExpenseRow({
   expense,
+  debitCards,
   deleteAction,
   markAsPaidAction,
 }: {
   expense: FixedExpense;
+  debitCards: DebitCard[];
   deleteAction: (id: string) => Promise<void>;
   markAsPaidAction: (payload: {
     id: string;
@@ -60,6 +68,7 @@ function DesktopFixedExpenseRow({
   }) => Promise<unknown>;
 }) {
   const { categoryLabel } = useCategories();
+  const debitCardBadge = formatDebitCardBadge(expense.debitCardId, debitCards);
   return (
     <TableRow className="border-b border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800">
       <TableCell className="py-4 whitespace-nowrap font-medium text-gray-900 dark:text-gray-100">
@@ -71,6 +80,11 @@ function DesktopFixedExpenseRow({
           >
             No cartão · {expense.cardInstallments ?? 1} parcela(s)
           </Link>
+        )}
+        {debitCardBadge && (
+          <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">
+            {debitCardBadge}
+          </span>
         )}
       </TableCell>
       <TableCell className="py-4 whitespace-nowrap text-red-600 dark:text-red-400 font-medium">
@@ -103,10 +117,12 @@ function DesktopFixedExpenseRow({
 
 function MobileFixedExpenseCard({
   expense,
+  debitCards,
   deleteAction,
   markAsPaidAction,
 }: {
   expense: FixedExpense;
+  debitCards: DebitCard[];
   deleteAction: (id: string) => Promise<void>;
   markAsPaidAction: (payload: {
     id: string;
@@ -114,10 +130,11 @@ function MobileFixedExpenseCard({
   }) => Promise<unknown>;
 }) {
   const { categoryLabel } = useCategories();
+  const debitCardBadge = formatDebitCardBadge(expense.debitCardId, debitCards);
   return (
     <MobileListCard
       title={expense.name}
-      meta={`${expense.cardId ? "Renovação" : "Vencimento"}: ${formatShortDate(expense.dueDate)}${expense.cardId ? ` · ${expense.cardInstallments ?? 1} parcela(s) no cartão` : ""}`}
+      meta={`${expense.cardId ? "Renovação" : "Vencimento"}: ${formatShortDate(expense.dueDate)}${expense.cardId ? ` · ${expense.cardInstallments ?? 1} parcela(s) no cartão` : ""}${debitCardBadge ? ` · ${debitCardBadge}` : ""}`}
       amount={formatCurrency(expense.amount)}
       amountClassName="text-red-600 dark:text-red-400"
       footerLeft={

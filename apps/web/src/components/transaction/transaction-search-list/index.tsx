@@ -18,7 +18,9 @@ import {
 } from "@/components/ui/select";
 import { useCategories } from "@/providers/category-provider";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { useDebitCards } from "@/hooks/queries/useDebitCards";
 import { useDeleteTransaction } from "@/hooks/queries/useTransactions";
+import { formatDebitCardLabel } from "@/utils/debit-card";
 import type {
   TransactionSearchFilters,
   TransactionSearchPage,
@@ -51,6 +53,7 @@ export function TransactionSearchList({
   exportMode,
 }: SearchListProps) {
   const { categories } = useCategories();
+  const { data: debitCards = [] } = useDebitCards();
   const router = useRouter();
   // O rascunho só vira uma busca ao enviar o formulário. A rota remonta esta lista
   // quando os filtros aplicados mudam, reiniciando a paginação e seu histórico.
@@ -86,7 +89,7 @@ export function TransactionSearchList({
   }
 
   const hasFilters = Boolean(
-    filters.type || filters.category || filters.search,
+    filters.type || filters.category || filters.debitCardId || filters.search,
   );
   const message = isError
     ? error instanceof Error
@@ -126,7 +129,7 @@ export function TransactionSearchList({
 
       <form
         onSubmit={submitFilters}
-        className="grid gap-3 rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900 md:grid-cols-3"
+        className="grid gap-3 rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900 md:grid-cols-2 lg:grid-cols-4"
       >
         <label>
           <span className="mb-1 block text-xs font-medium">Buscar</span>
@@ -193,7 +196,30 @@ export function TransactionSearchList({
             </SelectContent>
           </Select>
         </div>
-        <div className="flex flex-wrap gap-2 md:col-span-3">
+        <div>
+          <span className="mb-1 block text-xs font-medium">
+            Cartão de débito
+          </span>
+          <Select
+            value={draft.debitCardId ?? "ALL"}
+            onValueChange={(value) =>
+              updateFilter("debitCardId", value === "ALL" ? "" : value)
+            }
+          >
+            <SelectTrigger aria-label="Filtrar por cartão de débito">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">Todos os cartões</SelectItem>
+              {debitCards.map((card) => (
+                <SelectItem key={card.id} value={card.id}>
+                  {formatDebitCardLabel(card)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex flex-wrap gap-2 md:col-span-2 lg:col-span-4">
           <Button type="submit">Aplicar filtros</Button>
           {hasFilters && (
             <Button
@@ -253,12 +279,14 @@ export function TransactionSearchList({
               <DesktopTransactionRow
                 transaction={transaction}
                 handleDelete={deleteTransaction}
+                debitCards={debitCards}
               />
             )}
             renderMobileCard={(transaction) => (
               <MobileTransactionCard
                 transaction={transaction}
                 handleDelete={deleteTransaction}
+                debitCards={debitCards}
               />
             )}
           />

@@ -14,6 +14,7 @@ import type {
   CreditCard,
   CardInput,
   CardPurchaseInput,
+  DebitCard,
 } from "@/models/card.model";
 import { CategorySelect } from "@/components/category/category-select";
 import { Button } from "@/components/ui/button";
@@ -30,18 +31,26 @@ import { formatCurrency } from "@/utils/formatters";
 import { currentDay } from "@/components/calendar/calendar-utils";
 import { CardInvoices } from "./card-invoices";
 import { CardPurchaseHistory } from "./card-purchase-history";
+import { DebitCardsSection } from "./debit-cards-section";
 
 const field =
   "grid gap-2 text-sm font-medium text-slate-700 dark:text-slate-200";
 const number = (value: string) => Number(value);
 export function CardsContent({
   initialCards,
+  initialDebitCards = [],
+  initialDebitError,
   initialSelectedId,
+  initialTab = "credit",
 }: {
   initialCards: CreditCard[];
+  initialDebitCards?: DebitCard[];
+  initialDebitError?: string;
   initialSelectedId?: string;
+  initialTab?: "credit" | "debit";
 }) {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<"credit" | "debit">(initialTab);
   const [cards, setCards] = useState(initialCards);
   const [view, setView] = useState<"invoices" | "purchases">("invoices");
   const [selectedId, setSelectedId] = useState(
@@ -78,6 +87,7 @@ export function CardsContent({
   }, [initialCards]);
   useEffect(() => {
     if (initialSelectedId) {
+      setActiveTab("credit");
       setSelectedId(initialSelectedId);
       setView("invoices");
     }
@@ -197,31 +207,59 @@ export function CardsContent({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-            Cartões de crédito
+            Cartões
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Acompanhe o limite, as parcelas e as faturas até a quitação.
+            Gerencie cartões de crédito com limite e faturas e cartões de débito
+            para rastrear pagamentos diretos.
           </p>
         </div>
-        <Button
-          onClick={() => {
-            setError("");
-            setDialog("card");
-          }}
-        >
-          <Plus className="mr-2 size-4" />
-          Novo cartão
-        </Button>
+        {activeTab === "credit" && (
+          <Button
+            onClick={() => {
+              setError("");
+              setDialog("card");
+            }}
+          >
+            <Plus className="mr-2 size-4" />
+            Novo cartão
+          </Button>
+        )}
       </div>
-      {error && (
-        <p
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950"
+      <nav aria-label="Tipo de cartão" className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant={activeTab === "credit" ? "default" : "outline"}
+          aria-pressed={activeTab === "credit"}
+          onClick={() => setActiveTab("credit")}
         >
-          {error}
-        </p>
-      )}
-      {cards.length === 0 ? (
+          Crédito
+        </Button>
+        <Button
+          type="button"
+          variant={activeTab === "debit" ? "default" : "outline"}
+          aria-pressed={activeTab === "debit"}
+          onClick={() => setActiveTab("debit")}
+        >
+          Débito
+        </Button>
+      </nav>
+      {activeTab === "debit" ? (
+        <DebitCardsSection
+          initialDebitCards={initialDebitCards}
+          initialError={initialDebitError}
+        />
+      ) : (
+        <>
+          {error && (
+            <p
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950"
+            >
+              {error}
+            </p>
+          )}
+          {cards.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900">
           <CreditCardIcon className="mx-auto mb-3 size-10 text-blue-500" />
           <h2 className="font-semibold">Nenhum cartão cadastrado</h2>
@@ -343,6 +381,8 @@ export function CardsContent({
               )}
             </>
           )}
+        </>
+      )}
         </>
       )}
       <Dialog

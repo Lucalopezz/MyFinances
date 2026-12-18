@@ -10,6 +10,7 @@ export interface FixedExpense {
   isPaid?: boolean;
   cardId?: string | null;
   cardInstallments?: number | null;
+  debitCardId?: string | null;
   paidCardPurchaseId?: string | null;
   paidAt?: string | null;
   paidTransactionId?: string | null;

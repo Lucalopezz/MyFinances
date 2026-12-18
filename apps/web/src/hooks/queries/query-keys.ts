@@ -1,5 +1,6 @@
 export const queryKeys = {
   categories: { all: () => ["categories"], rules: () => ["category-rules"] },
+  debitCards: { all: () => ["debit-cards"] },
   budgets: {
     all: () => ["budgets"],
     month: (month: string) => ["budgets", month],
