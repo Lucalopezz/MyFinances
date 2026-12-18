@@ -1,3 +1,5 @@
+import type { AutoDebitMethod } from "@/models/fixed-expense.model";
+
 export type RecurringIncome = {
   id: string;
   revision: number;
@@ -21,6 +23,8 @@ export type CalendarEvent = {
   actualDate?: string;
   actualAmount?: number;
   transactionId?: string;
+  autoDebitEnabled?: boolean;
+  autoDebitMethod?: AutoDebitMethod | null;
 };
 export type DailyProjection = {
   start: string;

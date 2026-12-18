@@ -41,12 +41,22 @@ export async function updateFixedExpenseAction(
     const updated = await updateFixedExpense(id, fixedExpenseData);
 
     revalidateTag("fixed-expenses");
+    revalidateTag("fixed-expense");
     revalidateTag("notifications");
     revalidateTag("forecast");
+    revalidateTag("transactions");
+    revalidateTag("dashboard");
+    revalidateTag("budgets");
+    revalidateTag("monthlyComparison");
+    revalidateTag("sixMonthComparison");
+    revalidateTag("cards");
+    revalidateTag("calendar");
     revalidatePath("/fixed-expenses");
+    revalidatePath("/transactions");
     revalidatePath("/dashboard");
     revalidatePath("/calendar");
-    revalidateTag("calendar");
+    revalidatePath("/cards");
+    revalidatePath("/comparative");
 
     if (isFormData(payload)) {
       redirect("/fixed-expenses");

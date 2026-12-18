@@ -8,7 +8,12 @@ export interface NotificationInterface {
   createdAt?: Date;
   sourceExpenseId?: string | null;
   dueDateKey?: string | null;
-  event?: "UPCOMING" | "OVERDUE" | null;
+  event?:
+    | "UPCOMING"
+    | "OVERDUE"
+    | "AUTO_DEBIT_SUCCEEDED"
+    | "AUTO_DEBIT_FAILED"
+    | null;
   resolvedAt?: string | null;
   resolution?: string | null;
 }

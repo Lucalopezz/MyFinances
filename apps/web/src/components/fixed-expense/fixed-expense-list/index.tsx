@@ -18,6 +18,10 @@ import { useCategories } from "@/providers/category-provider";
 import { useDebitCards } from "@/hooks/queries/useDebitCards";
 import type { DebitCard } from "@/models/card.model";
 import { formatDebitCardBadge } from "@/utils/debit-card";
+import {
+  formatAutoDebitBadge,
+  hasActiveAutoDebitFailure,
+} from "@/utils/auto-debit";
 import { formatCurrency, formatShortDate } from "@/utils/formatters";
 
 interface FixedExpenseListProps {
@@ -69,10 +73,20 @@ function DesktopFixedExpenseRow({
 }) {
   const { categoryLabel } = useCategories();
   const debitCardBadge = formatDebitCardBadge(expense.debitCardId, debitCards);
+  const autoDebitBadge = formatAutoDebitBadge(
+    expense.autoDebitEnabled,
+    expense.autoDebitMethod,
+  );
+  const autoDebitFailed = hasActiveAutoDebitFailure(expense);
   return (
     <TableRow className="border-b border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800">
-      <TableCell className="py-4 whitespace-nowrap font-medium text-gray-900 dark:text-gray-100">
-        {expense.name}
+      <TableCell className="py-4 font-medium text-gray-900 dark:text-gray-100">
+        <div>{expense.name}</div>
+        {autoDebitBadge && (
+          <span className="mt-0.5 block text-xs font-medium text-emerald-700 dark:text-emerald-400">
+            {autoDebitBadge}
+          </span>
+        )}
         {expense.cardId && (
           <Link
             href={`/cards?cardId=${encodeURIComponent(expense.cardId)}`}
@@ -85,6 +99,16 @@ function DesktopFixedExpenseRow({
           <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">
             {debitCardBadge}
           </span>
+        )}
+        {autoDebitFailed && (
+          <p
+            role="alert"
+            className="mt-1 max-w-xs whitespace-normal text-xs font-normal text-red-600 dark:text-red-400"
+          >
+            Falha no débito automático:{" "}
+            {expense.lastAutoDebitFailureReason ||
+              "Revise a forma de pagamento ou pague manualmente."}
+          </p>
         )}
       </TableCell>
       <TableCell className="py-4 whitespace-nowrap text-red-600 dark:text-red-400 font-medium">
@@ -131,6 +155,11 @@ function MobileFixedExpenseCard({
 }) {
   const { categoryLabel } = useCategories();
   const debitCardBadge = formatDebitCardBadge(expense.debitCardId, debitCards);
+  const autoDebitBadge = formatAutoDebitBadge(
+    expense.autoDebitEnabled,
+    expense.autoDebitMethod,
+  );
+  const autoDebitFailed = hasActiveAutoDebitFailure(expense);
   return (
     <MobileListCard
       title={expense.name}
@@ -147,7 +176,20 @@ function MobileFixedExpenseCard({
               {categoryLabel(expense.category)}
             </StatusBadge>
             <FixedExpensePaymentBadge expense={expense} />
+            {autoDebitBadge && (
+              <StatusBadge tone="green">{autoDebitBadge}</StatusBadge>
+            )}
           </div>
+          {autoDebitFailed && (
+            <p
+              role="alert"
+              className="text-xs text-red-600 dark:text-red-400"
+            >
+              Falha no débito automático:{" "}
+              {expense.lastAutoDebitFailureReason ||
+                "Revise a forma de pagamento ou pague manualmente."}
+            </p>
+          )}
           {expense.cardId && (
             <Link
               href={`/cards?cardId=${encodeURIComponent(expense.cardId)}`}
@@ -219,13 +261,21 @@ function FixedExpenseActions({
 }
 
 function FixedExpensePaymentBadge({ expense }: { expense: FixedExpense }) {
-  return expense.isPaid ? (
-    <StatusBadge tone="green">
-      {expense.paidCardPurchaseId ? "Registrado no cartão" : "Pago"}
-    </StatusBadge>
-  ) : (
-    <StatusBadge tone="yellow">Pendente</StatusBadge>
-  );
+  if (expense.isPaid) {
+    return (
+      <StatusBadge tone="green">
+        {expense.paidCardPurchaseId ? "Registrado no cartão" : "Pago"}
+      </StatusBadge>
+    );
+  }
+  if (hasActiveAutoDebitFailure(expense)) {
+    return (
+      <span className="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-800 dark:bg-red-950/60 dark:text-red-300">
+        Falha no débito automático
+      </span>
+    );
+  }
+  return <StatusBadge tone="yellow">Pendente</StatusBadge>;
 }
 
 function getFixedExpenseKey(expense: FixedExpense) {

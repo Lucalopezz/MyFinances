@@ -55,7 +55,7 @@ export function useCreateFixedExpense() {
     mutationFn: createFixedExpenseAction,
     onSuccess: () => {
       toast.success("Despesa fixa criada com sucesso!");
-      invalidateFixedExpenseViews(queryClient);
+      invalidatePaymentViews(queryClient);
     },
     onError: (error: Error) => {
       toast.error(error.message || "Falha ao criar despesa fixa");
@@ -91,7 +91,7 @@ export function useUpdateFixedExpense() {
     mutationFn: updateFixedExpenseAction,
     onSuccess: () => {
       toast.success("Despesa fixa atualizada com sucesso!");
-      invalidateFixedExpenseViews(queryClient);
+      invalidatePaymentViews(queryClient);
     },
     onError: (error: Error) => {
       toast.error(error.message || "Falha ao atualizar despesa fixa");
