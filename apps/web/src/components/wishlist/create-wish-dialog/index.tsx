@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { resolveClientErrorMessage } from "@/lib/action-result";
 import {
   Dialog,
   DialogContent,
@@ -28,6 +30,7 @@ export const WishDialog = ({
   onSubmit,
   loading,
 }: WishDialogProps) => {
+  const [formError, setFormError] = useState("");
   const {
     register,
     handleSubmit,
@@ -43,9 +46,19 @@ export const WishDialog = ({
   });
 
   const handleFormSubmit = async (data: NewWish) => {
-    await onSubmit(data);
-    reset();
-    onOpenChange(false);
+    setFormError("");
+    try {
+      await onSubmit(data);
+      reset();
+      onOpenChange(false);
+    } catch (error) {
+      setFormError(
+        resolveClientErrorMessage(
+          error,
+          "Não foi possível adicionar o item à lista de desejos. Tente novamente.",
+        ),
+      );
+    }
   };
 
   return (
@@ -137,6 +150,15 @@ export const WishDialog = ({
               )}
             </div>
           </div>
+
+          {formError && (
+            <p
+              role="alert"
+              className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300"
+            >
+              {formError}
+            </p>
+          )}
 
           <DialogFormActions
             onCancel={() => onOpenChange(false)}

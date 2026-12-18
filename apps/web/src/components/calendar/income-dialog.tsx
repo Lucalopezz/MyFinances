@@ -24,6 +24,10 @@ import {
   saveRecurringIncome,
   confirmIncome,
 } from "@/actions/calendar/calendar";
+import {
+  resolveClientErrorMessage,
+  unwrapActionResult,
+} from "@/lib/action-result";
 import type { CalendarEvent, RecurringIncome } from "@/models/calendar.model";
 import { currentDay, shortDate } from "./calendar-utils";
 import { formatCurrency } from "@/utils/formatters";
@@ -52,14 +56,21 @@ export function IncomeDialog({
   const submit = form.handleSubmit(async (data) => {
     setError("");
     try {
-      await saveRecurringIncome(data, income?.id, income?.revision);
+      unwrapActionResult(
+        await saveRecurringIncome(data, income?.id, income?.revision),
+      );
       await onSaved();
       toast.success(
         income ? "Recorrência atualizada." : "Receita recorrente criada.",
       );
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Não foi possível salvar.");
+      setError(
+        resolveClientErrorMessage(
+          e,
+          "Não foi possível salvar a receita recorrente. Tente novamente.",
+        ),
+      );
     }
   });
   return (
@@ -187,12 +198,17 @@ export function ReceiptDialog({
   const submit = form.handleSubmit(async (data) => {
     setError("");
     try {
-      await confirmIncome(event, data);
+      unwrapActionResult(await confirmIncome(event, data));
       await onSaved();
       toast.success("Recebimento registrado nas transações.");
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Não foi possível confirmar.");
+      setError(
+        resolveClientErrorMessage(
+          e,
+          "Não foi possível confirmar o recebimento. Tente novamente.",
+        ),
+      );
     }
   });
   return (

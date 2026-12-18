@@ -5,6 +5,10 @@ const { notificationQueryOptions, NOTIFICATION_REFRESH_INTERVAL_MS } =
   loadTypescript("src/lib/notification-query.ts");
 const model = loadTypescript("src/models/notification.model.ts");
 const errors = loadTypescript("src/lib/api-error.ts", { "server-only": {} });
+const serverAction = loadTypescript("src/lib/server-action.ts", {
+  "server-only": {},
+  "@/lib/api-error": errors,
+});
 
 // Ativa o modo browser do Query Core para exercitar seus timers reais com um
 // relógio controlado. Os listeners de DOM são substituídos explicitamente.
@@ -148,6 +152,7 @@ function actions(fetch, token = "test-token") {
     },
     "@/lib/serverAuth": { getServerToken: async () => token },
     "@/lib/api-error": errors,
+    "@/lib/server-action": serverAction,
   });
 }
 

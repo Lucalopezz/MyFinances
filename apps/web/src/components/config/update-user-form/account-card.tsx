@@ -14,6 +14,7 @@ import { ConfigCard } from "./config-card";
 
 interface AccountCardProps {
   errors: FieldErrors<UpdateUserInput>;
+  formError?: string;
   handleSubmit: UseFormHandleSubmit<UpdateUserInput>;
   isSubmitting: boolean;
   onSubmit: (data: UpdateUserInput) => Promise<void>;
@@ -23,6 +24,7 @@ interface AccountCardProps {
 
 export function AccountCard({
   errors,
+  formError,
   handleSubmit,
   isSubmitting,
   onSubmit,
@@ -86,6 +88,15 @@ export function AccountCard({
               error={errors.confirmPassword?.message}
             />
           </div>
+
+          {formError && (
+            <p
+              role="alert"
+              className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+            >
+              {formError}
+            </p>
+          )}
 
           <div className="flex justify-end pt-2">
             <Button

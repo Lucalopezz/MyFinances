@@ -4,9 +4,14 @@ const { loadTypescript } = require("../support/load-typescript.cjs");
 
 const formats = loadTypescript("src/models/transaction-export.ts");
 const errors = loadTypescript("src/lib/api-error.ts", { "server-only": {} });
+const serverAction = loadTypescript("src/lib/server-action.ts", {
+  "server-only": {},
+  "@/lib/api-error": errors,
+});
 const dependencies = {
   "@/models/transaction-export": formats,
   "@/lib/api-error": errors,
+  "@/lib/server-action": serverAction,
   "@/lib/backend": {
     getServerBackendUrl: () => "http://backend",
     createJsonHeaders: (token) => ({ Authorization: `Bearer ${token}` }),

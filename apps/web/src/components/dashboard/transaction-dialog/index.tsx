@@ -32,6 +32,7 @@ import { getDebitCards } from "@/actions/cards/debit-cards";
 import type { CreditCard, DebitCard } from "@/models/card.model";
 import { formatDebitCardLabel } from "@/utils/debit-card";
 import { Input } from "@/components/ui/input";
+import { resolveClientErrorMessage } from "@/lib/action-result";
 
 export type { Transaction } from "@/models/transaction.model";
 
@@ -100,6 +101,7 @@ export const TransactionDialog = ({
 }: TransactionDialogProps) => {
   const [cardError, setCardError] = useState("");
   const [debitCardError, setDebitCardError] = useState("");
+  const [formError, setFormError] = useState("");
   const [cards, setCards] = useState<CreditCard[]>([]);
   const [debitCards, setDebitCards] = useState<DebitCard[]>([]);
   const preservedDebitCardId =
@@ -180,6 +182,7 @@ export const TransactionDialog = ({
     currentPaymentMethod === "DEBIT" && currentType === "EXPENSE";
 
   const handleFormSubmit = async (data: TransactionFormValues) => {
+    setFormError("");
     const isExpense = data.type === "EXPENSE";
     const payload: Transaction = {
       ...data,
@@ -196,8 +199,15 @@ export const TransactionDialog = ({
       await onSubmit(payload);
       reset(getInitialValues(transaction, mode));
       onOpenChange(false);
-    } catch {
-      // A mutation exibe a mensagem pública normalizada pela camada da API.
+    } catch (error) {
+      setFormError(
+        resolveClientErrorMessage(
+          error,
+          mode === "edit"
+            ? "Não foi possível atualizar a transação. Tente novamente."
+            : "Não foi possível criar a transação. Tente novamente.",
+        ),
+      );
     }
   };
 
@@ -370,6 +380,15 @@ export const TransactionDialog = ({
                 </>
               )}
             </div>
+          )}
+
+          {formError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300"
+            >
+              {formError}
+            </p>
           )}
 
           <DialogFormActions

@@ -10,6 +10,10 @@ import {
   removeCard,
   refundCardPurchase,
 } from "@/actions/cards/cards";
+import {
+  resolveClientErrorMessage,
+  unwrapActionResult,
+} from "@/lib/action-result";
 import type {
   CreditCard,
   CardInput,
@@ -103,7 +107,7 @@ export function CardsContent({
     setBusy(true);
     setError("");
     try {
-      const card = await createCard(cardForm);
+      const card = unwrapActionResult(await createCard(cardForm));
       await reload();
       setSelectedId(card.id);
       setView("invoices");
@@ -111,7 +115,10 @@ export function CardsContent({
       toast.success("Cartão cadastrado.");
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Não foi possível cadastrar.",
+        resolveClientErrorMessage(
+          err,
+          "Não foi possível cadastrar o cartão. Tente novamente.",
+        ),
       );
     } finally {
       setBusy(false);
@@ -123,7 +130,7 @@ export function CardsContent({
     setBusy(true);
     setError("");
     try {
-      await createCardPurchase(selected.id, purchase);
+      unwrapActionResult(await createCardPurchase(selected.id, purchase));
       await reload();
       setDialog(null);
       setPurchase({
@@ -136,7 +143,10 @@ export function CardsContent({
       toast.success("Compra registrada no cartão.");
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Não foi possível registrar.",
+        resolveClientErrorMessage(
+          err,
+          "Não foi possível registrar a compra. Tente novamente.",
+        ),
       );
     } finally {
       setBusy(false);
@@ -147,11 +157,16 @@ export function CardsContent({
     setBusy(true);
     setError("");
     try {
-      await payCardInvoice(selected.id, cycle, currentDay());
+      unwrapActionResult(await payCardInvoice(selected.id, cycle, currentDay()));
       await reload();
       toast.success("Fatura paga.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível pagar.");
+      setError(
+        resolveClientErrorMessage(
+          err,
+          "Não foi possível pagar a fatura. Tente novamente.",
+        ),
+      );
     } finally {
       setBusy(false);
     }
@@ -162,16 +177,17 @@ export function CardsContent({
     setBusy(true);
     setError("");
     try {
-      await refundCardPurchase(selected.id, purchaseToRefund);
+      unwrapActionResult(await refundCardPurchase(selected.id, purchaseToRefund));
       await reload();
       setDialog(null);
       setPurchaseToRefund(null);
       toast.success("Compra estornada. Parcelas pendentes canceladas.");
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Não foi possível estornar a compra.",
+        resolveClientErrorMessage(
+          err,
+          "Não foi possível estornar a compra. Tente novamente.",
+        ),
       );
     } finally {
       setBusy(false);
@@ -182,7 +198,7 @@ export function CardsContent({
     setBusy(true);
     setError("");
     try {
-      await removeCard(cardToRemove.id);
+      unwrapActionResult(await removeCard(cardToRemove.id));
       await reload();
       setSelectedId("");
       setView("invoices");
@@ -194,9 +210,10 @@ export function CardsContent({
       );
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Não foi possível remover o cartão.",
+        resolveClientErrorMessage(
+          err,
+          "Não foi possível remover o cartão. Tente novamente.",
+        ),
       );
     } finally {
       setBusy(false);

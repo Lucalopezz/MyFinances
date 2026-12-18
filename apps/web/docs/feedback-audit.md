@@ -4,8 +4,16 @@ Revisão estática de 14/11/2026, após as alterações locais de cadastro/login
 issues #20 e #21. Escopo: transações (criação, edição, duplicação e exclusão),
 despesas fixas e pagamento, wishlist e reservas, cartões/compras/faturas/estornos,
 calendário e recebimentos, orçamento, categorias/regras, conta, notificações,
-importação e exportação. Esta revisão não executou esses fluxos em navegador
-com build de produção e não constitui correção dos achados abaixo.
+importação e exportação.
+
+> **Atualização (18/12/2026 — #28 e #29):** As mutações e leituras client-side
+> listadas abaixo foram migradas para o contrato serializável `ActionResult<T>`
+> (`src/lib/action-result.ts` e `src/lib/server-action.ts`), todos os
+> consumidores client-side passaram a usar `resolveClientErrorMessage` (sem
+> renderizar `error.message` bruto do Next.js em produção), os modais de
+> despesas fixas, transações, wishlist, orçamentos e edição de conta ganharam
+> alerta persistente (`role="alert"`), e o bug de select vazio ao alternar
+> débito automático em despesas fixas foi corrigido.
 
 ## Achados
 

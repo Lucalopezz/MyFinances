@@ -31,6 +31,10 @@ vi.mock("@/actions/cards/cards", () => ({
 
 vi.mock("@/actions/cards/debit-cards", () => ({
   getDebitCards: (...args: unknown[]) => getDebitCardsMock(...args),
+  getDebitCardsAction: async (...args: unknown[]) => ({
+    ok: true as const,
+    data: await getDebitCardsMock(...args),
+  }),
   createDebitCard: (...args: unknown[]) => createDebitCardMock(...args),
   updateDebitCard: (...args: unknown[]) => updateDebitCardMock(...args),
   removeDebitCard: (...args: unknown[]) => removeDebitCardMock(...args),
@@ -108,7 +112,10 @@ beforeEach(() => {
 
 describe("Cartões de débito na tela /cards", () => {
   it("separa abas Crédito e Débito e cadastra cartão de débito sem campos de crédito", async () => {
-    createDebitCardMock.mockResolvedValue(activeDebitCard);
+    createDebitCardMock.mockResolvedValue({
+      ok: true,
+      data: activeDebitCard,
+    });
     renderWithQuery(
       <CardsContent initialCards={[]} initialDebitCards={[]} />,
     );

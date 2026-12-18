@@ -2,8 +2,10 @@
 
 Toda falha deve explicar em português o que aconteceu e a ação possível, sem
 culpar o usuário por falhas do sistema. Esta política vale para novos fluxos e
-para a manutenção dos existentes. A implementação desta rodada cobre cadastro
-e login (#20 e #21); não representa uma migração de todas as actions do projeto.
+para a manutenção dos existentes. A implementação inicial cobriu cadastro e
+login (#20 e #21) e foi expandida em #28 e #29 para todas as Server Actions
+chamadas pelo browser (`ActionResult<T>` em `src/lib/action-result.ts` e
+`runServerAction` em `src/lib/server-action.ts`).
 
 - Validação de entrada: indicar o campo e a regra concreta, como “O nome deve ter
   pelo menos 3 caracteres”. Usar Zod no formulário, feedback durante a edição

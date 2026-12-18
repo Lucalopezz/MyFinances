@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { resolveClientErrorMessage } from "@/lib/action-result";
 import {
   Dialog,
   DialogContent,
@@ -91,9 +92,10 @@ export function TransactionImport() {
       await work();
     } catch (error) {
       setError(
-        error instanceof Error
-          ? error.message
-          : "Não foi possível concluir. Tente novamente.",
+        resolveClientErrorMessage(
+          error,
+          "Não foi possível concluir. Tente novamente.",
+        ),
       );
     } finally {
       lock.current = false;

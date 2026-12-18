@@ -12,10 +12,14 @@ import {
 import toast from "react-hot-toast";
 import {
   createDebitCard,
-  getDebitCards,
+  getDebitCardsAction,
   removeDebitCard,
   updateDebitCard,
 } from "@/actions/cards/debit-cards";
+import {
+  resolveClientErrorMessage,
+  unwrapActionResult,
+} from "@/lib/action-result";
 import { queryKeys } from "@/hooks/queries/query-keys";
 import type { DebitCard } from "@/models/card.model";
 import { debitCardSchema } from "@/schemas/debit-card.schema";
@@ -78,15 +82,16 @@ export function DebitCardsSection({
     setLoading(true);
     setLoadError("");
     try {
-      const updated = await getDebitCards();
+      const updated = unwrapActionResult(await getDebitCardsAction());
       setCards(updated);
       queryClient.setQueryData(queryKeys.debitCards.all(), updated);
       router.refresh();
     } catch (err) {
       setLoadError(
-        err instanceof Error
-          ? err.message
-          : "Não foi possível carregar os cartões de débito.",
+        resolveClientErrorMessage(
+          err,
+          "Não foi possível carregar os cartões de débito. Tente novamente.",
+        ),
       );
     } finally {
       setLoading(false);
@@ -125,10 +130,10 @@ export function DebitCardsSection({
     setError("");
     try {
       if (dialog === "edit" && editingCard) {
-        await updateDebitCard(editingCard.id, parsed.data);
+        unwrapActionResult(await updateDebitCard(editingCard.id, parsed.data));
         toast.success("Cartão de débito atualizado.");
       } else {
-        await createDebitCard(parsed.data);
+        unwrapActionResult(await createDebitCard(parsed.data));
         toast.success("Cartão de débito cadastrado.");
       }
       await reload();
@@ -136,9 +141,10 @@ export function DebitCardsSection({
       setEditingCard(null);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Não foi possível salvar o cartão de débito.",
+        resolveClientErrorMessage(
+          err,
+          "Não foi possível salvar o cartão de débito. Tente novamente.",
+        ),
       );
     } finally {
       setBusy(false);
@@ -150,7 +156,7 @@ export function DebitCardsSection({
     setBusy(true);
     setError("");
     try {
-      await removeDebitCard(cardToRemove.id);
+      unwrapActionResult(await removeDebitCard(cardToRemove.id));
       await reload();
       setDialog(null);
       setCardToRemove(null);
@@ -159,9 +165,10 @@ export function DebitCardsSection({
       );
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Não foi possível arquivar o cartão de débito.",
+        resolveClientErrorMessage(
+          err,
+          "Não foi possível arquivar o cartão de débito. Tente novamente.",
+        ),
       );
     } finally {
       setBusy(false);

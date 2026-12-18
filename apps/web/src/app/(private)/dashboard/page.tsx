@@ -4,6 +4,7 @@ import { getFinancialCalendar } from "@/actions/calendar/calendar";
 import { currentDay } from "@/components/calendar/calendar-utils";
 import { getBudgetSummary } from "@/actions/budget/budgets";
 import { getTotalBalance } from "@/actions/transaction/search-transactions";
+import { resolveServerErrorMessage } from "@/lib/api-error";
 
 async function loadForecast() {
   try {
@@ -14,10 +15,10 @@ async function loadForecast() {
   } catch (error) {
     return {
       data: null,
-      error:
-        error instanceof Error
-          ? error.message
-          : "Não foi possível carregar a projeção do mês.",
+      error: resolveServerErrorMessage(
+        error,
+        "Não foi possível carregar a projeção do mês.",
+      ),
     };
   }
 }
@@ -28,10 +29,10 @@ async function loadBudgets(month: string) {
   } catch (error) {
     return {
       data: null,
-      error:
-        error instanceof Error
-          ? error.message
-          : "Não foi possível carregar os orçamentos.",
+      error: resolveServerErrorMessage(
+        error,
+        "Não foi possível carregar os orçamentos.",
+      ),
     };
   }
 }

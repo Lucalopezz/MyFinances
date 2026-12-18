@@ -13,6 +13,10 @@ import {
   getWishSummary,
   settleWishMigration,
 } from "@/actions/wishlist/wishlist";
+import {
+  resolveClientErrorMessage,
+  unwrapActionResult,
+} from "@/lib/action-result";
 import { queryKeys } from "@/hooks/queries/query-keys";
 import { formatCurrency } from "@/utils/formatters";
 import { Button } from "@/components/ui/button";
@@ -156,14 +160,15 @@ export function WishListPage({
             onClick={async () => {
               setSettling(true);
               try {
-                await settleWishMigration();
+                unwrapActionResult(await settleWishMigration());
                 await refresh();
                 toast.success("Distribuição inicial concluída.");
               } catch (error) {
                 toast.error(
-                  error instanceof Error
-                    ? error.message
-                    : "Não foi possível concluir a distribuição.",
+                  resolveClientErrorMessage(
+                    error,
+                    "Não foi possível concluir a distribuição. Tente novamente.",
+                  ),
                 );
               } finally {
                 setSettling(false);

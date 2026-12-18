@@ -4,20 +4,24 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TransactionExport } from "@/components/transaction/transaction-export";
 import {
-  createTransactionExport,
-  getTransactionExportStatus,
+  createTransactionExportAction,
+  getTransactionExportStatusAction,
 } from "@/actions/export/transactions";
+
 vi.mock("@/actions/export/transactions", () => ({
-  createTransactionExport: vi.fn(),
-  getTransactionExportStatus: vi.fn(),
+  createTransactionExportAction: vi.fn(),
+  getTransactionExportStatusAction: vi.fn(),
 }));
 vi.mock("react-hot-toast", () => ({
   default: { error: vi.fn(), success: vi.fn() },
 }));
+
 beforeEach(() => {
   sessionStorage.clear();
-  vi.mocked(getTransactionExportStatus).mockReset().mockResolvedValue(null);
-  vi.mocked(createTransactionExport).mockReset();
+  vi.mocked(getTransactionExportStatusAction)
+    .mockReset()
+    .mockResolvedValue({ ok: true, data: null });
+  vi.mocked(createTransactionExportAction).mockReset();
 });
 
 describe("Ciclo de exportação na interface", () => {
@@ -29,9 +33,10 @@ describe("Ciclo de exportação na interface", () => {
     expect(
       screen.getByRole("link", { name: "Confirmar exportação" }),
     ).toHaveAttribute("href", "/api/exports/transactions/direct?format=PDF");
-    expect(getTransactionExportStatus).not.toHaveBeenCalled();
-    expect(createTransactionExport).not.toHaveBeenCalled();
+    expect(getTransactionExportStatusAction).not.toHaveBeenCalled();
+    expect(createTransactionExportAction).not.toHaveBeenCalled();
   });
+
   it.each([
     ["CSV", "CSV"],
     ["XLSX", "Excel (.xlsx)"],
@@ -39,12 +44,15 @@ describe("Ciclo de exportação na interface", () => {
   ] as const)(
     "mantém formato %s ao recuperar um arquivo concluído",
     async (format, label) => {
-      vi.mocked(getTransactionExportStatus).mockResolvedValue({
-        id: "export-id",
-        status: "COMPLETED",
-        progress: 100,
-        error: null,
-        format,
+      vi.mocked(getTransactionExportStatusAction).mockResolvedValue({
+        ok: true,
+        data: {
+          id: "export-id",
+          status: "COMPLETED",
+          progress: 100,
+          error: null,
+          format,
+        },
       });
       render(<TransactionExport />);
       expect(
@@ -55,31 +63,39 @@ describe("Ciclo de exportação na interface", () => {
       );
     },
   );
+
   it("cancelar o diálogo não solicita uma exportação", async () => {
     render(<TransactionExport />);
     await userEvent.click(
       await screen.findByRole("button", { name: "Exportar transações" }),
     );
     await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    expect(createTransactionExport).not.toHaveBeenCalled();
+    expect(createTransactionExportAction).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+
   it("consulta o progresso e libera o download depois da conclusão", async () => {
     vi.useFakeTimers();
-    vi.mocked(getTransactionExportStatus)
+    vi.mocked(getTransactionExportStatusAction)
       .mockResolvedValueOnce({
-        id: "job",
-        status: "PROCESSING",
-        progress: 50,
-        error: null,
-        format: "CSV",
+        ok: true,
+        data: {
+          id: "job",
+          status: "PROCESSING",
+          progress: 50,
+          error: null,
+          format: "CSV",
+        },
       })
       .mockResolvedValue({
-        id: "job",
-        status: "COMPLETED",
-        progress: 100,
-        error: null,
-        format: "CSV",
+        ok: true,
+        data: {
+          id: "job",
+          status: "COMPLETED",
+          progress: 100,
+          error: null,
+          format: "CSV",
+        },
       });
     render(<TransactionExport />);
     await act(async () => {
@@ -94,15 +110,19 @@ describe("Ciclo de exportação na interface", () => {
     expect(
       screen.getByRole("link", { name: "Baixar CSV" }),
     ).toBeInTheDocument();
-    expect(getTransactionExportStatus).toHaveBeenCalledTimes(2);
+    expect(getTransactionExportStatusAction).toHaveBeenCalledTimes(2);
   });
+
   it("falha de geração mostra mensagem e oferece nova tentativa", async () => {
-    vi.mocked(getTransactionExportStatus).mockResolvedValue({
-      id: "job",
-      status: "FAILED",
-      progress: 0,
-      error: "Não foi possível gerar o arquivo.",
-      format: "PDF",
+    vi.mocked(getTransactionExportStatusAction).mockResolvedValue({
+      ok: true,
+      data: {
+        id: "job",
+        status: "FAILED",
+        progress: 0,
+        error: "Não foi possível gerar o arquivo.",
+        format: "PDF",
+      },
     });
     render(<TransactionExport />);
     expect(
@@ -112,10 +132,12 @@ describe("Ciclo de exportação na interface", () => {
       screen.getByText("Não foi possível gerar o arquivo."),
     ).toBeInTheDocument();
   });
+
   it("falha ao solicitar não mantém um download ou progresso fictício", async () => {
-    vi.mocked(createTransactionExport).mockRejectedValue(
-      new Error("Não foi possível iniciar a exportação."),
-    );
+    vi.mocked(createTransactionExportAction).mockResolvedValue({
+      ok: false,
+      message: "Não foi possível iniciar a exportação.",
+    });
     render(<TransactionExport />);
     await userEvent.click(
       await screen.findByRole("button", { name: "Exportar transações" }),
@@ -129,6 +151,6 @@ describe("Ciclo de exportação na interface", () => {
     expect(
       screen.queryByRole("link", { name: /Baixar/ }),
     ).not.toBeInTheDocument();
-    expect(createTransactionExport).toHaveBeenCalledTimes(1);
+    expect(createTransactionExportAction).toHaveBeenCalledTimes(1);
   });
 });

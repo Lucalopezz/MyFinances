@@ -5,7 +5,12 @@ import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
 
-import { searchTransactions } from "@/actions/transaction/search-transactions";
+import { searchTransactionsAction } from "@/actions/transaction/search-transactions";
+import {
+  ActionFailureError,
+  resolveClientErrorMessage,
+  unwrapActionResult,
+} from "@/lib/action-result";
 import { ResponsiveList } from "@/components/common/responsive-list";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -67,9 +72,13 @@ export function TransactionSearchList({
   const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: queryKeys.transactions.search(filters, cursor),
     queryFn: async () => {
-      const page = await searchTransactions(filters, cursor);
+      const page = unwrapActionResult(
+        await searchTransactionsAction(filters, cursor),
+      );
       if (!page)
-        throw new Error("A busca de transações ainda não está disponível.");
+        throw new ActionFailureError(
+          "A busca de transações ainda não está disponível.",
+        );
       return page;
     },
     // A leitura inicial do servidor pertence só à primeira página. Reutilizá-la
@@ -92,9 +101,10 @@ export function TransactionSearchList({
     filters.type || filters.category || filters.debitCardId || filters.search,
   );
   const message = isError
-    ? error instanceof Error
-      ? error.message
-      : "Não foi possível buscar as transações."
+    ? resolveClientErrorMessage(
+        error,
+        "Não foi possível buscar as transações. Tente novamente.",
+      )
     : !data
       ? initialError
       : null;

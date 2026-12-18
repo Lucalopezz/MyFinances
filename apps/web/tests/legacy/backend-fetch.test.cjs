@@ -7,6 +7,10 @@ const { backendFetch } = loadTypescript("src/lib/backend-fetch.ts", {
   "server-only": {},
 });
 const errors = loadTypescript("src/lib/api-error.ts", { "server-only": {} });
+const serverAction = loadTypescript("src/lib/server-action.ts", {
+  "server-only": {},
+  "@/lib/api-error": errors,
+});
 const exportModels = loadTypescript("src/models/transaction-export.ts");
 
 // Uma repetição deve manter a intenção da action (headers/cache) e liberar
@@ -270,6 +274,7 @@ test("export processing failures show a simple message while preserving their st
         "@/lib/serverAuth": { getServerToken: async () => "test-token" },
         "next/cache": { unstable_noStore: () => {} },
         "@/lib/api-error": errors,
+        "@/lib/server-action": serverAction,
         "@/models/transaction-export": exportModels,
       },
     );

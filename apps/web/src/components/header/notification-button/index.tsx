@@ -20,6 +20,7 @@ import {
   notificationResolutionLabel,
 } from "@/models/notification.model";
 import { formatTimeAgo } from "@/utils/formatters";
+import { resolveClientErrorMessage } from "@/lib/action-result";
 
 const NotificationIcon = ({ type }: { type: NotificationsType }) => {
   switch (type) {
@@ -50,9 +51,10 @@ export const NotificationButton = () => {
       await markAsRead(id);
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : "Não foi possível atualizar a notificação.",
+        resolveClientErrorMessage(
+          error,
+          "Não foi possível atualizar a notificação.",
+        ),
       );
     }
   }
@@ -65,9 +67,10 @@ export const NotificationButton = () => {
       toast.success("Notificações marcadas como lidas.");
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : "Não foi possível marcar todas as notificações como lidas.",
+        resolveClientErrorMessage(
+          error,
+          "Não foi possível marcar todas as notificações como lidas.",
+        ),
       );
     }
   }

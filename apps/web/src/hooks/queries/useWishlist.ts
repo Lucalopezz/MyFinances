@@ -8,6 +8,10 @@ import { deleteWishAction } from "@/actions/wishlist/delete-wish-action";
 import { getWishList } from "@/actions/wishlist/wishlist";
 import type { NewWish, WishListInterface } from "@/models/wishlist.model";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import {
+  resolveClientErrorMessage,
+  unwrapActionResult,
+} from "@/lib/action-result";
 
 export function useWishlist(initialData?: WishListInterface[]) {
   return useQuery({
@@ -21,12 +25,19 @@ export function useCreateWish() {
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
-    mutationFn: (wish: NewWish) => createWishAction(wish),
+    mutationFn: async (wish: NewWish) =>
+      unwrapActionResult(await createWishAction(wish)),
     onSuccess: () => {
       toast.success("Item criado com sucesso!");
       queryClient.invalidateQueries({ queryKey: queryKeys.wishlist.all() });
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error: unknown) =>
+      toast.error(
+        resolveClientErrorMessage(
+          error,
+          "Não foi possível adicionar o item à lista de desejos. Tente novamente.",
+        ),
+      ),
   });
 
   return {
@@ -39,11 +50,19 @@ export function useDeleteWish() {
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
-    mutationFn: deleteWishAction,
+    mutationFn: async (id: string) => {
+      unwrapActionResult(await deleteWishAction(id));
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.wishlist.all() });
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error: unknown) =>
+      toast.error(
+        resolveClientErrorMessage(
+          error,
+          "Não foi possível excluir o item da lista de desejos. Tente novamente.",
+        ),
+      ),
   });
 
   return {
