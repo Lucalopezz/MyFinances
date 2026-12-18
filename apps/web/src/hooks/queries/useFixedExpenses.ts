@@ -14,6 +14,10 @@ import type {
   FixedExpensePaymentResult,
 } from "@/models/fixed-expense.model";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import {
+  resolveClientErrorMessage,
+  unwrapActionResult,
+} from "@/lib/action-result";
 
 function invalidateFixedExpenseViews(
   queryClient: ReturnType<typeof useQueryClient>,
@@ -52,13 +56,19 @@ export function useCreateFixedExpense() {
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
-    mutationFn: createFixedExpenseAction,
+    mutationFn: async (data: Omit<FixedExpense, "id">) =>
+      unwrapActionResult(await createFixedExpenseAction(data)),
     onSuccess: () => {
       toast.success("Despesa fixa criada com sucesso!");
       invalidatePaymentViews(queryClient);
     },
-    onError: (error: Error) => {
-      toast.error(error.message || "Falha ao criar despesa fixa");
+    onError: (error: unknown) => {
+      toast.error(
+        resolveClientErrorMessage(
+          error,
+          "Não foi possível criar a despesa fixa. Tente novamente.",
+        ),
+      );
     },
   });
 
@@ -72,7 +82,9 @@ export function useDeleteFixedExpense() {
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
-    mutationFn: deleteFixedExpenseAction,
+    mutationFn: async (id: string) => {
+      unwrapActionResult(await deleteFixedExpenseAction(id));
+    },
     onSuccess: () => {
       invalidateFixedExpenseViews(queryClient);
     },
@@ -88,13 +100,21 @@ export function useUpdateFixedExpense() {
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
-    mutationFn: updateFixedExpenseAction,
+    mutationFn: async (payload: {
+      id: string;
+      fixedExpense: Omit<FixedExpense, "id">;
+    }) => unwrapActionResult(await updateFixedExpenseAction(payload)),
     onSuccess: () => {
       toast.success("Despesa fixa atualizada com sucesso!");
       invalidatePaymentViews(queryClient);
     },
-    onError: (error: Error) => {
-      toast.error(error.message || "Falha ao atualizar despesa fixa");
+    onError: (error: unknown) => {
+      toast.error(
+        resolveClientErrorMessage(
+          error,
+          "Não foi possível atualizar a despesa fixa. Tente novamente.",
+        ),
+      );
     },
   });
 
@@ -109,14 +129,19 @@ export function useMarkFixedExpenseAsPaid() {
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
-    mutationFn: ({ id, isPaid }: { id: string; isPaid: boolean }) =>
-      markFixedExpenseAsPaidAction({ id, isPaid }),
+    mutationFn: async ({ id, isPaid }: { id: string; isPaid: boolean }) =>
+      unwrapActionResult(await markFixedExpenseAsPaidAction({ id, isPaid })),
     onSuccess: (result) => {
       toast.success(getPaymentSuccessMessage(result, categoryLabel));
       invalidatePaymentViews(queryClient);
     },
-    onError: (error: Error) => {
-      toast.error(error.message || "Falha ao marcar despesa como paga");
+    onError: (error: unknown) => {
+      toast.error(
+        resolveClientErrorMessage(
+          error,
+          "Não foi possível atualizar o pagamento da despesa fixa. Tente novamente.",
+        ),
+      );
     },
   });
 

@@ -7,6 +7,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { FixedExpenseDialog } from "@/components/fixed-expense/fixed-expense-dialog";
 import { FixedExpenseList } from "@/components/fixed-expense/fixed-expense-list";
 import { EventList } from "@/components/calendar/event-list";
+import { ActionFailureError } from "@/lib/action-result";
 
 const createFixedExpenseMock = vi.fn();
 const updateFixedExpenseMock = vi.fn();
@@ -112,6 +113,86 @@ describe("Débito automático em despesas fixas e calendário", () => {
           cardInstallments: 1,
         }),
       ),
+    );
+  });
+
+  it("ao ativar e desativar débito automático, restaura Pagamento direto selecionado e salva sem cardId vazio", async () => {
+    const setOpen = vi.fn();
+    renderWithQuery(
+      <Dialog open onOpenChange={setOpen}>
+        <FixedExpenseDialog setOpen={setOpen} />
+      </Dialog>,
+    );
+
+    await userEvent.type(screen.getByLabelText("Nome"), "Água");
+    const amountInput = screen.getByLabelText("Valor");
+    fireEvent.change(amountInput, { target: { value: "95.4" } });
+
+    const toggle = screen.getByRole("switch", { name: "Débito automático" });
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+
+    const paymentSelect = screen.getByRole("combobox", {
+      name: "Forma de pagamento",
+    });
+    expect(paymentSelect).toHaveTextContent("Pagamento direto");
+
+    await userEvent.click(screen.getByRole("button", { name: "Criar" }));
+
+    await waitFor(() =>
+      expect(createFixedExpenseMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "Água",
+          amount: 95.4,
+          autoDebitEnabled: false,
+          autoDebitMethod: null,
+          cardId: null,
+          debitCardId: null,
+          cardInstallments: 1,
+        }),
+      ),
+    );
+    expect(setOpen).toHaveBeenCalledWith(false);
+  });
+
+  it("exibe alerta amigável em português no modal e nunca renderiza erro técnico do Next.js", async () => {
+    const setOpen = vi.fn();
+    createFixedExpenseMock.mockRejectedValueOnce(
+      new Error(
+        "An error occurred in the Server Components render. The specific message is omitted in production builds to avoid leaking sensitive details.",
+      ),
+    );
+
+    renderWithQuery(
+      <Dialog open onOpenChange={setOpen}>
+        <FixedExpenseDialog setOpen={setOpen} />
+      </Dialog>,
+    );
+
+    await userEvent.type(screen.getByLabelText("Nome"), "Condomínio");
+    fireEvent.change(screen.getByLabelText("Valor"), {
+      target: { value: "450" },
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: "Criar" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Não foi possível criar a despesa fixa. Tente novamente.",
+    );
+    expect(alert.textContent).not.toMatch(/Server Components render/i);
+    expect(setOpen).not.toHaveBeenCalledWith(false);
+    expect(screen.getByLabelText("Nome")).toHaveValue("Condomínio");
+
+    createFixedExpenseMock.mockRejectedValueOnce(
+      new ActionFailureError("Data não pode ser no passado"),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Criar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Data não pode ser no passado",
     );
   });
 

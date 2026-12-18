@@ -48,6 +48,7 @@ import { getDebitCards } from "@/actions/cards/debit-cards";
 import type { CreditCard, DebitCard } from "@/models/card.model";
 import { formatDebitCardLabel } from "@/utils/debit-card";
 import { formatCurrency } from "@/utils/formatters";
+import { resolveClientErrorMessage } from "@/lib/action-result";
 
 interface FixedExpenseDialogProps {
   setOpen: (open: boolean) => void;
@@ -58,12 +59,31 @@ const formSchema = z
   .object({
     name: z
       .string()
+      .trim()
       .min(3, { message: "Nome deve ter pelo menos 3 caracteres" }),
-    amount: z.number().min(0.01, { message: "Valor deve ser maior que zero" }),
+    amount: z
+      .number({ invalid_type_error: "Informe um valor válido" })
+      .finite("Informe um valor válido")
+      .min(0.01, { message: "Valor deve ser maior que zero" })
+      .max(999999999, {
+        message: "Informe um valor de até R$ 999.999.999,00",
+      })
+      .refine(
+        (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6,
+        { message: "Use no máximo duas casas decimais" },
+      ),
     category: categoryReferenceSchema,
     dueDate: z.string().min(1, { message: "Selecione uma data de vencimento" }),
-    cardId: z.string().nullable().optional(),
-    debitCardId: z.string().nullable().optional(),
+    cardId: z
+      .string()
+      .nullable()
+      .optional()
+      .transform((value) => (value && value.trim() ? value.trim() : null)),
+    debitCardId: z
+      .string()
+      .nullable()
+      .optional()
+      .transform((value) => (value && value.trim() ? value.trim() : null)),
     cardInstallments: z
       .number()
       .int()
@@ -137,6 +157,7 @@ export function FixedExpenseDialog({
   const [cards, setCards] = useState<CreditCard[]>([]);
   const [debitCards, setDebitCards] = useState<DebitCard[]>([]);
   const [cardError, setCardError] = useState("");
+  const [formError, setFormError] = useState("");
   const [loadingCards, setLoadingCards] = useState(true);
   const isEditing = Boolean(fixedExpense?.id);
   const paymentLocked = Boolean(fixedExpense?.isPaid);
@@ -147,6 +168,7 @@ export function FixedExpenseDialog({
   });
 
   useEffect(() => {
+    setFormError("");
     form.reset(getInitialValues(fixedExpense));
   }, [fixedExpense, form]);
 
@@ -186,15 +208,31 @@ export function FixedExpenseDialog({
   const activeDebitCards = debitCards.filter((card) => !card.archived);
 
   function handleAutoDebitToggle(enabled: boolean) {
+    setFormError("");
     form.setValue("autoDebitEnabled", enabled, { shouldValidate: true });
     if (!enabled) {
       form.setValue("autoDebitMethod", null, { shouldValidate: true });
+      // Garante que os selects manuais voltem com opção válida selecionada
+      // (nunca string vazia): Pagamento direto / cartão de crédito válido e Sem cartão de débito.
+      const currentCardId = form.getValues("cardId");
+      const currentDebitCardId = form.getValues("debitCardId");
+      form.setValue("cardId", currentCardId?.trim() || null, {
+        shouldValidate: true,
+      });
+      form.setValue(
+        "debitCardId",
+        currentCardId?.trim() ? null : currentDebitCardId?.trim() || null,
+        { shouldValidate: true },
+      );
+      if (!currentCardId?.trim()) {
+        form.setValue("cardInstallments", 1);
+      }
       return;
     }
     // Preserva modalidade coerente com eventual cartão já selecionado antes de ligar o toggle.
-    const defaultMethod: AutoDebitMethod = cardId
+    const defaultMethod: AutoDebitMethod = cardId?.trim()
       ? "CREDIT"
-      : form.getValues("debitCardId")
+      : form.getValues("debitCardId")?.trim()
         ? "DEBIT"
         : "AUTOMATIC_PIX";
     handleAutoDebitMethodChange(defaultMethod);
@@ -215,8 +253,11 @@ export function FixedExpenseDialog({
   }
 
   async function onSubmit(data: FormData) {
+    setFormError("");
+    const normalizedCardId = data.cardId?.trim() || null;
+    const normalizedDebitCardId = data.debitCardId?.trim() || null;
     const normalized: Omit<FixedExpense, "id"> = {
-      name: data.name,
+      name: data.name.trim(),
       amount: data.amount,
       category: data.category,
       dueDate: data.dueDate,
@@ -228,15 +269,15 @@ export function FixedExpenseDialog({
       cardId:
         data.autoDebitEnabled && data.autoDebitMethod !== "CREDIT"
           ? null
-          : (data.cardId ?? null),
+          : normalizedCardId,
       debitCardId:
         data.autoDebitEnabled && data.autoDebitMethod !== "DEBIT"
           ? null
-          : data.cardId
+          : normalizedCardId
             ? null
-            : (data.debitCardId ?? null),
+            : normalizedDebitCardId,
       cardInstallments:
-        (!data.autoDebitEnabled && data.cardId) ||
+        (!data.autoDebitEnabled && normalizedCardId) ||
         (data.autoDebitEnabled && data.autoDebitMethod === "CREDIT")
           ? data.cardInstallments
           : 1,
@@ -253,8 +294,15 @@ export function FixedExpenseDialog({
       }
 
       setOpen(false);
-    } catch {
-      // O hook exibe o erro retornado pela API.
+    } catch (error) {
+      setFormError(
+        resolveClientErrorMessage(
+          error,
+          fixedExpense?.id
+            ? "Não foi possível atualizar a despesa fixa. Tente novamente."
+            : "Não foi possível criar a despesa fixa. Tente novamente.",
+        ),
+      );
     }
   }
 
@@ -401,7 +449,7 @@ export function FixedExpenseDialog({
           </div>
 
           {autoDebitEnabled ? (
-            <>
+            <div key="auto-debit-payment-fields" className="space-y-4">
               <FormField
                 control={form.control}
                 name="autoDebitMethod"
@@ -409,9 +457,9 @@ export function FixedExpenseDialog({
                   <FormItem>
                     <FormLabel>Modalidade do débito automático</FormLabel>
                     <Select
-                      value={field.value ?? "AUTOMATIC_PIX"}
+                      key="auto-debit-method-select"
+                      value={field.value || "AUTOMATIC_PIX"}
                       onValueChange={(value) => {
-                        // Radix Select pode emitir string vazia ao montar; ignoramos para preservar o padrão.
                         if (!value) return;
                         handleAutoDebitMethodChange(value as AutoDebitMethod);
                       }}
@@ -445,10 +493,12 @@ export function FixedExpenseDialog({
                     <FormItem>
                       <FormLabel>Cartão de crédito</FormLabel>
                       <Select
-                        value={field.value ?? ""}
-                        onValueChange={(value) =>
-                          field.onChange(value || null)
-                        }
+                        key="auto-debit-credit-card-select"
+                        value={field.value || ""}
+                        onValueChange={(value) => {
+                          if (!value) return;
+                          field.onChange(value);
+                        }}
                         disabled={loadingCards || paymentLocked}
                       >
                         <FormControl>
@@ -493,10 +543,12 @@ export function FixedExpenseDialog({
                     <FormItem>
                       <FormLabel>Cartão de débito (opcional)</FormLabel>
                       <Select
-                        value={field.value ?? "none"}
-                        onValueChange={(value) =>
-                          field.onChange(value === "none" ? null : value)
-                        }
+                        key="auto-debit-debit-card-select"
+                        value={field.value || "none"}
+                        onValueChange={(value) => {
+                          if (!value) return;
+                          field.onChange(value === "none" ? null : value);
+                        }}
                         disabled={loadingCards || paymentLocked}
                       >
                         <FormControl>
@@ -548,9 +600,9 @@ export function FixedExpenseDialog({
                 O lançamento ocorrerá automaticamente na data de vencimento e
                 você receberá avisos no sininho antes e após a execução.
               </p>
-            </>
+            </div>
           ) : (
-            <>
+            <div key="manual-payment-fields" className="space-y-4">
               <FormField
                 control={form.control}
                 name="cardId"
@@ -558,8 +610,10 @@ export function FixedExpenseDialog({
                   <FormItem>
                     <FormLabel>Forma de pagamento</FormLabel>
                     <Select
-                      value={field.value ?? "direct"}
+                      key="manual-payment-method-select"
+                      value={field.value || "direct"}
                       onValueChange={(value) => {
+                        if (!value) return;
                         const nextCardId = value === "direct" ? null : value;
                         field.onChange(nextCardId);
                         // Cartão de crédito e débito são mutuamente exclusivos.
@@ -568,7 +622,7 @@ export function FixedExpenseDialog({
                       disabled={loadingCards || paymentLocked}
                     >
                       <FormControl>
-                        <SelectTrigger>
+                        <SelectTrigger aria-label="Forma de pagamento">
                           <SelectValue placeholder="Selecione o pagamento" />
                         </SelectTrigger>
                       </FormControl>
@@ -600,14 +654,16 @@ export function FixedExpenseDialog({
                     <FormItem>
                       <FormLabel>Cartão de débito (opcional)</FormLabel>
                       <Select
-                        value={field.value ?? "none"}
-                        onValueChange={(value) =>
-                          field.onChange(value === "none" ? null : value)
-                        }
+                        key="manual-debit-card-select"
+                        value={field.value || "none"}
+                        onValueChange={(value) => {
+                          if (!value) return;
+                          field.onChange(value === "none" ? null : value);
+                        }}
                         disabled={loadingCards || paymentLocked}
                       >
                         <FormControl>
-                          <SelectTrigger>
+                          <SelectTrigger aria-label="Cartão de débito (opcional)">
                             <SelectValue placeholder="Sem cartão de débito" />
                           </SelectTrigger>
                         </FormControl>
@@ -650,7 +706,16 @@ export function FixedExpenseDialog({
                   )}
                 />
               )}
-            </>
+            </div>
+          )}
+
+          {formError && (
+            <p
+              role="alert"
+              className="rounded-md border border-red-400/50 bg-red-950/60 px-3 py-2 text-sm text-red-200"
+            >
+              {formError}
+            </p>
           )}
 
           {cardError && (

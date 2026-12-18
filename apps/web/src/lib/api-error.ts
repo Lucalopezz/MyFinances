@@ -26,6 +26,19 @@ export function isPublicApiError(error: unknown): error is PublicApiError {
   return error instanceof Error && error.name === "PublicApiError";
 }
 
+export function createSessionExpiredError() {
+  return new PublicApiError("Sua sessão expirou. Entre novamente.");
+}
+
+export function resolveServerErrorMessage(
+  error: unknown,
+  fallback: string,
+): string {
+  return isPublicApiError(error) && error.message.trim()
+    ? error.message
+    : fallback;
+}
+
 function asMessage(value: unknown): string | null {
   // Validações podem devolver um array de mensagens. Convertemos apenas texto
   // reconhecido, ignorando objetos/valores que não formam uma orientação pública.
@@ -74,7 +87,7 @@ export async function createApiError(
   // inglês ou detalhes do banco. Esses textos recebem a orientação da operação.
   const technicalMessage =
     apiMessage &&
-    /^(Bad Request|Unauthorized|Forbidden|Not Found|Internal Server Error|Required|Invalid input|Validation failed)|Prisma|MongoDB|ECONN|ETIMEDOUT|Number must|String must|Expected .+received/i.test(
+    /^(Bad Request|Unauthorized|Forbidden|Not Found|Conflict|Unprocessable Entity|Too Many Requests|Internal Server Error|Service Unavailable|Gateway Timeout|Required|Invalid input|Invalid date|Invalid enum|Invalid string|Validation failed|Cannot |ThrottlerException)|Prisma|MongoDB|ECONN|ETIMEDOUT|Number must|String must|Expected .+received|Server Components render|specific message is omitted/i.test(
       apiMessage,
     );
   const publicMessage =
