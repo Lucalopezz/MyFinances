@@ -15,11 +15,17 @@ export class FixedExpensesRepository {
   ) {}
 
   create(dto: CreateFixedExpenseDto, userId: string) {
+    const autoDebitEnabled = Boolean(dto.autoDebitEnabled);
+    const autoDebitMethod = autoDebitEnabled
+      ? (dto.autoDebitMethod ?? null)
+      : null;
     return this.prisma.fixedExpense.create({
       data: {
         cardId: dto.cardId ?? null,
         debitCardId: dto.debitCardId ?? null,
         cardInstallments: dto.cardInstallments ?? 1,
+        autoDebitEnabled,
+        autoDebitMethod,
         name: dto.name,
         amount: dto.amount,
         dueDate: new Date(
@@ -56,7 +62,14 @@ export class FixedExpensesRepository {
     return expense;
   }
 
-  update(id: string, dto: UpdateFixedExpenseDto) {
+  update(
+    id: string,
+    dto: UpdateFixedExpenseDto,
+    extra: {
+      clearAutoDebitFailure?: boolean;
+      clearAutoDebitSkip?: boolean;
+    } = {},
+  ) {
     return this.prisma.fixedExpense.update({
       where: { id },
       data: {
@@ -67,6 +80,14 @@ export class FixedExpensesRepository {
         ...(dto.cardInstallments !== undefined
           ? { cardInstallments: dto.cardInstallments }
           : {}),
+        ...(dto.autoDebitEnabled !== undefined
+          ? { autoDebitEnabled: dto.autoDebitEnabled }
+          : {}),
+        ...(dto.autoDebitMethod !== undefined
+          ? { autoDebitMethod: dto.autoDebitMethod }
+          : dto.autoDebitEnabled === false
+            ? { autoDebitMethod: null }
+            : {}),
         ...(dto.name !== undefined ? { name: dto.name } : {}),
         ...(dto.amount !== undefined ? { amount: dto.amount } : {}),
         ...(dto.category !== undefined ? { category: dto.category } : {}),
@@ -79,6 +100,46 @@ export class FixedExpensesRepository {
             }
           : {}),
         ...(dto.recurrence !== undefined ? { recurrence: dto.recurrence } : {}),
+        ...(extra.clearAutoDebitFailure
+          ? {
+              lastAutoDebitFailedDueDate: null,
+              lastAutoDebitFailureReason: null,
+            }
+          : {}),
+        ...(extra.clearAutoDebitSkip ? { autoDebitSkippedDueDate: null } : {}),
+      },
+    });
+  }
+
+  /** Lista despesas pendentes com débito automático ativo para avaliação de disparo. */
+  findPendingAutoDebitByUser(userId: string) {
+    return this.prisma.fixedExpense.findMany({
+      where: {
+        userId,
+        autoDebitEnabled: true,
+        isPaid: false,
+      },
+      orderBy: { dueDate: 'asc' },
+    });
+  }
+
+  /** Registra falha apenas se o ciclo continuar pendente na mesma competência. */
+  recordAutoDebitFailure(
+    userId: string,
+    id: string,
+    dueDate: Date,
+    reason: string,
+  ) {
+    return this.prisma.fixedExpense.updateMany({
+      where: {
+        id,
+        userId,
+        isPaid: false,
+        dueDate,
+      },
+      data: {
+        lastAutoDebitFailedDueDate: dueDate,
+        lastAutoDebitFailureReason: reason,
       },
     });
   }
@@ -166,6 +227,9 @@ export class FixedExpensesRepository {
           paidTransactionId: null,
           paidCardPurchaseId: null,
           lastNotificationDueDate: null,
+          autoDebitSkippedDueDate: null,
+          lastAutoDebitFailedDueDate: null,
+          lastAutoDebitFailureReason: null,
         },
       });
     });

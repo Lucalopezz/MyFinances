@@ -59,4 +59,96 @@ describe('fixed expense due dates', () => {
     });
     expect(updateBoth.success).toBe(false);
   });
+
+  it('validates auto-debit modalities and rejects invalid card combinations', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-10-01T15:00:00.000Z'));
+    const base = {
+      name: 'Streaming',
+      amount: 55.9,
+      category: 'UTILITIES',
+      recurrence: 'MONTHLY',
+      dueDate: '2026-10-10',
+    };
+
+    // Débito automático desativado não pode definir modalidade.
+    expect(
+      CreateFixedExpenseDto.safeParse({
+        ...base,
+        autoDebitEnabled: false,
+        autoDebitMethod: 'AUTOMATIC_PIX',
+      }).success,
+    ).toBe(false);
+
+    // Débito automático ativado exige modalidade.
+    expect(
+      CreateFixedExpenseDto.safeParse({
+        ...base,
+        autoDebitEnabled: true,
+      }).success,
+    ).toBe(false);
+
+    // AUTOMATIC_PIX válido sem cartões, inválido com qualquer cartão.
+    const validPix = CreateFixedExpenseDto.safeParse({
+      ...base,
+      autoDebitEnabled: true,
+      autoDebitMethod: 'AUTOMATIC_PIX',
+    });
+    expect(validPix.success).toBe(true);
+    if (validPix.success) {
+      expect(validPix.data).toMatchObject({
+        autoDebitEnabled: true,
+        autoDebitMethod: 'AUTOMATIC_PIX',
+      });
+    }
+    expect(
+      CreateFixedExpenseDto.safeParse({
+        ...base,
+        autoDebitEnabled: true,
+        autoDebitMethod: 'AUTOMATIC_PIX',
+        debitCardId: VALID_DEBIT_CARD_ID,
+      }).success,
+    ).toBe(false);
+
+    // DEBIT aceita com ou sem debitCardId, mas rejeita cardId (crédito).
+    expect(
+      CreateFixedExpenseDto.safeParse({
+        ...base,
+        autoDebitEnabled: true,
+        autoDebitMethod: 'DEBIT',
+      }).success,
+    ).toBe(true);
+    expect(
+      CreateFixedExpenseDto.safeParse({
+        ...base,
+        autoDebitEnabled: true,
+        autoDebitMethod: 'DEBIT',
+        debitCardId: VALID_DEBIT_CARD_ID,
+      }).success,
+    ).toBe(true);
+    expect(
+      CreateFixedExpenseDto.safeParse({
+        ...base,
+        autoDebitEnabled: true,
+        autoDebitMethod: 'DEBIT',
+        cardId: VALID_CARD_ID,
+      }).success,
+    ).toBe(false);
+
+    // CREDIT exige cardId e rejeita debitCardId.
+    expect(
+      CreateFixedExpenseDto.safeParse({
+        ...base,
+        autoDebitEnabled: true,
+        autoDebitMethod: 'CREDIT',
+      }).success,
+    ).toBe(false);
+    expect(
+      CreateFixedExpenseDto.safeParse({
+        ...base,
+        autoDebitEnabled: true,
+        autoDebitMethod: 'CREDIT',
+        cardId: VALID_CARD_ID,
+      }).success,
+    ).toBe(true);
+  });
 });

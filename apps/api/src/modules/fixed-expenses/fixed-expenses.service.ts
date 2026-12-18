@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { dayKey } from 'src/common/date/civil-date';
 import { CardsService } from '../cards/cards.service';
 import { DebitCardsService } from '../cards/services/debit-cards.service';
 import { CategoriesService } from '../categories/categories.service';
@@ -9,6 +10,7 @@ import {
 } from './dto/fixed-expense.dto';
 import { FixedExpenseErrorHandler } from './errors/fixed-expense-error.handler';
 import { FixedExpensesRepository } from './repositories/fixed-expenses.repository';
+import { FixedExpenseAutoDebitService } from './services/fixed-expense-auto-debit.service';
 import { FixedExpenseNotificationService } from './services/fixed-expense-notification.service';
 import { FixedExpensePaymentService } from './services/fixed-expense-payment.service';
 import { FixedExpenseRecurrenceService } from './services/fixed-expense-recurrence.service';
@@ -24,16 +26,21 @@ export class FixedExpensesService {
     private readonly errorHandler: FixedExpenseErrorHandler,
     private readonly cards: CardsService,
     @Optional() private readonly debitCards?: DebitCardsService,
+    @Optional() private readonly autoDebitService?: FixedExpenseAutoDebitService,
   ) {}
 
   async createFixedExpense(dto: CreateFixedExpenseDto, userId: string) {
     await this.categories.resolveReference(dto.category, userId, 'EXPENSE');
+    this.validateEffectivePaymentConfig({
+      autoDebitEnabled: Boolean(dto.autoDebitEnabled),
+      autoDebitMethod: dto.autoDebitEnabled
+        ? (dto.autoDebitMethod ?? null)
+        : null,
+      cardId: dto.cardId ?? null,
+      debitCardId: dto.debitCardId ?? null,
+    });
     await this.validateCard(userId, dto.cardId);
     await this.validateDebitCard(userId, dto.debitCardId);
-    if (dto.cardId && dto.debitCardId)
-      throw new BadRequestException(
-        'Não é possível vincular cartão de crédito e cartão de débito ao mesmo tempo.',
-      );
     if (
       dto.cardId &&
       Math.round(dto.amount * 100) < (dto.cardInstallments ?? 1)
@@ -44,9 +51,15 @@ export class FixedExpensesService {
     try {
       const expense = await this.repository.create(dto, userId);
 
+      // Se a despesa recém-criada em débito automático vence hoje, processa imediatamente.
+      if (expense.autoDebitEnabled && this.autoDebitService) {
+        await this.autoDebitService.processDueAutoDebits(userId);
+      }
       await this.notificationService.processDueNotifications(userId);
 
-      return expense;
+      return expense.autoDebitEnabled
+        ? this.repository.findByIdOrThrow(expense.id, userId)
+        : expense;
     } catch (error) {
       this.errorHandler.handleCreateError(error, userId);
     }
@@ -93,18 +106,33 @@ export class FixedExpensesService {
         'EXPENSE',
         !dto.category || dto.category === expense.category,
       );
-      if (dto.cardId && dto.cardId !== expense.cardId)
-        await this.validateCard(userId, dto.cardId);
-      if (dto.debitCardId && dto.debitCardId !== expense.debitCardId)
-        await this.validateDebitCard(userId, dto.debitCardId);
+
+      const effectiveAutoDebitEnabled =
+        dto.autoDebitEnabled !== undefined
+          ? dto.autoDebitEnabled
+          : Boolean(expense.autoDebitEnabled);
+      const effectiveAutoDebitMethod =
+        effectiveAutoDebitEnabled === false
+          ? null
+          : dto.autoDebitMethod !== undefined
+            ? dto.autoDebitMethod
+            : (expense.autoDebitMethod ?? null);
       const paymentCardId =
         dto.cardId === undefined ? expense.cardId : dto.cardId;
       const paymentDebitCardId =
         dto.debitCardId === undefined ? expense.debitCardId : dto.debitCardId;
-      if (paymentCardId && paymentDebitCardId)
-        throw new BadRequestException(
-          'Não é possível vincular cartão de crédito e cartão de débito ao mesmo tempo.',
-        );
+
+      this.validateEffectivePaymentConfig({
+        autoDebitEnabled: effectiveAutoDebitEnabled,
+        autoDebitMethod: effectiveAutoDebitMethod,
+        cardId: paymentCardId,
+        debitCardId: paymentDebitCardId,
+      });
+
+      if (dto.cardId && dto.cardId !== expense.cardId)
+        await this.validateCard(userId, dto.cardId);
+      if (dto.debitCardId && dto.debitCardId !== expense.debitCardId)
+        await this.validateDebitCard(userId, dto.debitCardId);
       if (
         paymentCardId &&
         Math.round((dto.amount ?? expense.amount) * 100) <
@@ -113,22 +141,47 @@ export class FixedExpensesService {
         throw new BadRequestException(
           'O valor deve permitir parcelas de pelo menos um centavo.',
         );
-      if (
-        expense.isPaid &&
-        ((dto.cardId !== undefined && dto.cardId !== expense.cardId) ||
-          (dto.debitCardId !== undefined &&
-            dto.debitCardId !== expense.debitCardId) ||
-          (dto.cardInstallments !== undefined &&
-            dto.cardInstallments !== (expense.cardInstallments ?? 1)))
-      )
-        throw new BadRequestException(
-          'A contratação já foi registrada. Aguarde a próxima renovação ou estorne a compra para alterar o pagamento.',
-        );
-      const updatedExpense = await this.repository.update(expense.id, dto);
 
+      const paymentChanged =
+        (dto.cardId !== undefined && dto.cardId !== expense.cardId) ||
+        (dto.debitCardId !== undefined &&
+          dto.debitCardId !== expense.debitCardId) ||
+        (dto.cardInstallments !== undefined &&
+          dto.cardInstallments !== (expense.cardInstallments ?? 1)) ||
+        (dto.autoDebitEnabled !== undefined &&
+          dto.autoDebitEnabled !== Boolean(expense.autoDebitEnabled)) ||
+        (dto.autoDebitMethod !== undefined &&
+          dto.autoDebitMethod !== (expense.autoDebitMethod ?? null));
+
+      if (expense.isPaid && paymentChanged)
+        throw new BadRequestException(
+          'A contratação já foi registrada. Aguarde a próxima renovação ou desfaça/estorne o pagamento para alterar a forma de pagamento.',
+        );
+
+      const dueDateChanged =
+        dto.dueDate !== undefined &&
+        dayKey(new Date(dto.dueDate)) !== dayKey(expense.dueDate);
+      const amountChanged =
+        dto.amount !== undefined && dto.amount !== expense.amount;
+
+      // Ao corrigir vencimento, valor ou configuração de pagamento de uma despesa
+      // pendente, limpamos o estado de falha (e skip se o vencimento mudou) para
+      // permitir que o débito automático volte a operar no ciclo corrigido.
+      const updatedExpense = await this.repository.update(expense.id, dto, {
+        clearAutoDebitFailure:
+          !expense.isPaid &&
+          (dueDateChanged || paymentChanged || amountChanged),
+        clearAutoDebitSkip: !expense.isPaid && dueDateChanged,
+      });
+
+      if (updatedExpense.autoDebitEnabled && this.autoDebitService) {
+        await this.autoDebitService.processDueAutoDebits(userId);
+      }
       await this.notificationService.processDueNotifications(userId);
 
-      return updatedExpense;
+      return updatedExpense.autoDebitEnabled
+        ? this.repository.findByIdOrThrow(updatedExpense.id, userId)
+        : updatedExpense;
     } catch (error) {
       this.errorHandler.handleFixedExpenseError(
         error,
@@ -183,6 +236,57 @@ export class FixedExpensesService {
     }
   }
 
+  /** Valida as invariantes completas entre modalidade de débito automático e cartões. */
+  private validateEffectivePaymentConfig(config: {
+    autoDebitEnabled: boolean;
+    autoDebitMethod: 'AUTOMATIC_PIX' | 'DEBIT' | 'CREDIT' | null;
+    cardId: string | null;
+    debitCardId: string | null;
+  }) {
+    if (config.cardId && config.debitCardId) {
+      throw new BadRequestException(
+        'Não é possível vincular cartão de crédito e cartão de débito ao mesmo tempo.',
+      );
+    }
+    if (!config.autoDebitEnabled) {
+      if (config.autoDebitMethod) {
+        throw new BadRequestException(
+          'A modalidade de débito automático deve ser nula quando o débito automático estiver desativado.',
+        );
+      }
+      return;
+    }
+    if (!config.autoDebitMethod) {
+      throw new BadRequestException(
+        'Selecione a modalidade do débito automático.',
+      );
+    }
+    if (config.autoDebitMethod === 'AUTOMATIC_PIX') {
+      if (config.cardId || config.debitCardId) {
+        throw new BadRequestException(
+          'Pix automático não permite vínculo com cartão de crédito ou débito.',
+        );
+      }
+    } else if (config.autoDebitMethod === 'DEBIT') {
+      if (config.cardId) {
+        throw new BadRequestException(
+          'Débito automático na modalidade Débito não permite cartão de crédito.',
+        );
+      }
+    } else if (config.autoDebitMethod === 'CREDIT') {
+      if (!config.cardId) {
+        throw new BadRequestException(
+          'Selecione um cartão de crédito ativo para o débito automático no crédito.',
+        );
+      }
+      if (config.debitCardId) {
+        throw new BadRequestException(
+          'Débito automático no cartão de crédito não permite cartão de débito.',
+        );
+      }
+    }
+  }
+
   /** Impede vínculos com cartões de crédito de outro usuário ou já arquivados. */
   private async validateCard(userId: string, cardId?: string | null) {
     if (!cardId) return;
@@ -200,7 +304,12 @@ export class FixedExpensesService {
   }
 
   private async prepareFixedExpenses(userId: string) {
-    await this.recurrenceService.refreshRecurringExpenses(userId);
+    if (this.autoDebitService) {
+      // Processa renovações e débitos automáticos vencidos antes da leitura.
+      await this.autoDebitService.processDueAutoDebits(userId);
+    } else {
+      await this.recurrenceService.refreshRecurringExpenses(userId);
+    }
     // Leituras respeitam o intervalo compartilhado; mutações usam force=true.
     await this.notificationService.processDueNotifications(userId, false);
   }

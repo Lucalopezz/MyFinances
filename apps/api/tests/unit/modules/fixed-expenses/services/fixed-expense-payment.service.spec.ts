@@ -63,7 +63,12 @@ describe('FixedExpensePaymentService', () => {
     });
     expect(tx.fixedExpense.update).toHaveBeenCalledWith({
       where: { id: expenseId, userId },
-      data: { isPaid: true },
+      data: expect.objectContaining({
+        isPaid: true,
+        autoDebitSkippedDueDate: null,
+        lastAutoDebitFailedDueDate: null,
+        lastAutoDebitFailureReason: null,
+      }),
     });
     expect(rawFields.setPaymentFields).toHaveBeenCalledWith(
       tx,

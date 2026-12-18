@@ -249,6 +249,8 @@ model NotificationSyncState {
 enum NotificationEvent {
   UPCOMING
   OVERDUE
+  AUTO_DEBIT_SUCCEEDED
+  AUTO_DEBIT_FAILED
 }
 
 enum NotificationType {
@@ -258,24 +260,35 @@ enum NotificationType {
 }
 
 model FixedExpense {
-  id                      String         @id @default(auto()) @map("_id") @db.ObjectId
-  name                    String
-  amount                  Float
-  category                String         @default("UTILITIES")
-  dueDate                 DateTime
-  isPaid                  Boolean        @default(false)
-  paidAt                  DateTime?
-  paidTransactionId       String?
-  cardId                  String?        @db.ObjectId
-  cardInstallments        Int?           @default(1)
-  debitCardId             String?        @db.ObjectId
-  paidCardPurchaseId      String?        @db.ObjectId
-  recurrenceDay           Int?
-  recurrence              RecurrenceType
-  lastNotificationDueDate DateTime?
-  createdAt               DateTime       @default(now())
-  updatedAt               DateTime       @updatedAt
-  userId                  String         @db.ObjectId
+  id                         String           @id @default(auto()) @map("_id") @db.ObjectId
+  name                       String
+  amount                     Float
+  category                   String           @default("UTILITIES")
+  dueDate                    DateTime
+  isPaid                     Boolean          @default(false)
+  paidAt                     DateTime?
+  paidTransactionId          String?
+  cardId                     String?          @db.ObjectId
+  cardInstallments           Int?             @default(1)
+  debitCardId                String?          @db.ObjectId
+  paidCardPurchaseId         String?          @db.ObjectId
+  autoDebitEnabled           Boolean          @default(false)
+  autoDebitMethod            AutoDebitMethod?
+  autoDebitSkippedDueDate    DateTime?
+  lastAutoDebitFailedDueDate DateTime?
+  lastAutoDebitFailureReason String?
+  recurrenceDay              Int?
+  recurrence                 RecurrenceType
+  lastNotificationDueDate    DateTime?
+  createdAt                  DateTime         @default(now())
+  updatedAt                  DateTime         @updatedAt
+  userId                     String           @db.ObjectId
+}
+
+enum AutoDebitMethod {
+  AUTOMATIC_PIX
+  DEBIT
+  CREDIT
 }
 
 enum RecurrenceType {

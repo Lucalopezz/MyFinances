@@ -2,6 +2,7 @@ import { FixedExpense } from '@prisma/client';
 import {
   expenseNotification,
   needsNotificationSync,
+  notificationResolution,
 } from 'src/modules/notifications/domain/notification-rules';
 import { todayKey } from 'src/common/date/civil-date';
 
@@ -98,5 +99,77 @@ describe('Regras de notificações por dia financeiro', () => {
         false,
       ),
     ).toBe(true);
+  });
+
+  it('gera lembrete informativo prévio e suprime OVERDUE para despesas em débito automático', () => {
+    const autoExpense = (
+      due: string,
+      method: 'AUTOMATIC_PIX' | 'DEBIT' | 'CREDIT',
+    ) =>
+      ({
+        name: 'Internet',
+        amount: 120,
+        dueDate: new Date(due),
+        isPaid: false,
+        autoDebitEnabled: true,
+        autoDebitMethod: method,
+      }) as FixedExpense;
+
+    expect(
+      expenseNotification(
+        autoExpense('2026-10-15T12:00:00Z', 'AUTOMATIC_PIX'),
+        '2026-10-13',
+      ),
+    ).toMatchObject({
+      event: 'UPCOMING',
+      type: 'INFO',
+      title: 'Débito automático agendado',
+      message: expect.stringContaining(
+        'será debitada automaticamente via Pix automático em 2 dias.',
+      ),
+    });
+
+    expect(
+      expenseNotification(
+        autoExpense('2026-10-13T12:00:00Z', 'CREDIT'),
+        '2026-10-13',
+      ),
+    ).toMatchObject({
+      event: 'UPCOMING',
+      type: 'INFO',
+      message: expect.stringContaining(
+        'será debitada automaticamente via Cartão de crédito hoje.',
+      ),
+    });
+
+    // Despesa em débito automático nunca dispara alerta de atraso (OVERDUE).
+    expect(
+      expenseNotification(
+        autoExpense('2026-10-10T12:00:00Z', 'DEBIT'),
+        '2026-10-13',
+      ),
+    ).toBeNull();
+  });
+
+  it('preserva AUTO_DEBIT_SUCCEEDED sem resolver ao pagar e resolve AUTO_DEBIT_FAILED ao regularizar', () => {
+    const paidExpense = {
+      isPaid: true,
+      dueDate: new Date('2026-10-13T12:00:00Z'),
+    };
+    expect(
+      notificationResolution(
+        paidExpense,
+        { dueDateKey: '2026-10-13', event: 'AUTO_DEBIT_SUCCEEDED' },
+        '2026-10-13',
+      ),
+    ).toBeNull();
+
+    expect(
+      notificationResolution(
+        paidExpense,
+        { dueDateKey: '2026-10-13', event: 'AUTO_DEBIT_FAILED' },
+        '2026-10-13',
+      ),
+    ).toBe('PAID');
   });
 });

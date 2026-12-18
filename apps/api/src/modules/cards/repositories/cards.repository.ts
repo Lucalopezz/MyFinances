@@ -163,7 +163,14 @@ export class CardsRepository {
         paidCardPurchaseId: purchaseId,
         dueDate: dueDate ?? undefined,
       },
-      data: { isPaid: false, paidAt: null, paidCardPurchaseId: null },
+      data: {
+        isPaid: false,
+        paidAt: null,
+        paidCardPurchaseId: null,
+        // Marca o vencimento estornado como ignorado para evitar relançamento
+        // imediato em despesas com débito automático ativo no mesmo ciclo.
+        ...(dueDate ? { autoDebitSkippedDueDate: dueDate } : {}),
+      },
     });
   }
 

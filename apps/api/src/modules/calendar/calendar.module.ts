@@ -5,6 +5,7 @@ import { AuthModule } from '../auth/auth.module';
 import { CardsModule } from '../cards/cards.module';
 import { TransactionsModule } from '../transactions/transactions.module';
 import { RecurringIncomesModule } from '../recurring-incomes/recurring-incomes.module';
+import { FixedExpenseAutoDebitModule } from '../fixed-expenses/fixed-expense-auto-debit.module';
 import { CalendarController } from './calendar.controller';
 import { CalendarService } from './services/calendar.service';
 import { CalendarRepository } from './repositories/calendar.repository';
@@ -18,6 +19,7 @@ import { CalendarReceiptMapper } from './mappers/calendar-receipt.mapper';
     CardsModule,
     TransactionsModule,
     RecurringIncomesModule,
+    FixedExpenseAutoDebitModule,
   ],
   controllers: [CalendarController],
   providers: [CalendarService, CalendarRepository, CalendarReceiptMapper],

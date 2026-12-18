@@ -1,6 +1,7 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { dayKey, todayKey } from 'src/common/date/civil-date';
 import { CardsService } from '../../cards/cards.service';
+import { FixedExpenseAutoDebitService } from '../../fixed-expenses/services/fixed-expense-auto-debit.service';
 import { RecurringIncomesService } from '../../recurring-incomes/services/recurring-incomes.service';
 import { TransactionQueriesService } from '../../transactions/services/transaction-queries.service';
 import { calendarEvents } from '../domain/calendar-events';
@@ -20,11 +21,12 @@ export class CalendarService {
     private readonly incomes: RecurringIncomesService,
     private readonly cards: CardsService,
     private readonly transactions: TransactionQueriesService,
+    @Optional() private readonly autoDebit?: FixedExpenseAutoDebitService,
   ) {}
 
   /**
-   * Consulta previsões e realizados em paralelo. O histórico completo anterior ao
-   * fim do mês mantém o saldo acumulado; nenhuma leitura confirma ocorrências.
+   * Consulta previsões e realizados em paralelo. Antes de ler os dados, executa
+   * eventuais débitos automáticos vencidos; despesas manuais nunca são confirmadas na leitura.
    */
   async calendar(userId: string, month: string) {
     const today = todayKey();
@@ -33,6 +35,7 @@ export class CalendarService {
       throw new BadRequestException(
         'Consulte até 12 meses antes ou depois do mês atual.',
       );
+    await this.autoDebit?.processDueAutoDebits(userId);
     const [incomes, expenses, receipts, actuals, cards] = await Promise.all([
       this.incomes.occurrences(userId, period.end, today),
       this.repository.findExpenses(userId),
