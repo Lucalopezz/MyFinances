@@ -866,3 +866,26 @@ Todas as rotas exigem Bearer JWT e isolam dados pelo usuário autenticado.
 Criação/edição aceitam `cardId` (ID do cartão ou `null` para pagamento direto) e `cardInstallments` (1–60). `amount` é o valor total da contratação; `recurrence` determina quando ela renova, independentemente das parcelas. `PATCH /fixed-expenses/:id/payment` com `isPaid: true` registra uma única compra parcelada, sem lançar saída de caixa. A saída ocorre no pagamento das faturas. Retorna `paidCardPurchaseId`; para desfazer, use o estorno da compra. Renovação exige nova confirmação e mantém as parcelas das contratações anteriores.
 
 A previsão de `/dashboard/forecast` reutiliza a projeção de `/calendar`, inclui faturas pendentes em `pendingCardInvoices` e preserva `pendingFixedExpenses` para as demais despesas. `currentBalance` é o saldo registrado acumulado. Faturas pagas incluem `transactionIds` para abrir os lançamentos correspondentes.
+
+## Cartões de débito
+
+Todas as rotas exigem Bearer JWT, criptografam `name`, `institution` e `lastFourDigits` em `encryptedData` e isolam dados por usuário.
+
+| Método e rota | Contrato |
+| --- | --- |
+| `GET /debit-cards` | Lista cartões de débito do usuário (ativos e arquivados). |
+| `POST /debit-cards` | `{ name, institution?, lastFourDigits? }`; cria cartão de débito sem campos de crédito. |
+| `PATCH /debit-cards/:id` | Atualiza parcialmente cartão de débito ativo do usuário. |
+| `DELETE /debit-cards/:id` | Arquiva o cartão (`archivedAt`), bloqueando novos vínculos e preservando o histórico. |
+
+`POST /transactions`, `PATCH /transactions/:id`, `GET /transactions/search`, `GET /transactions/summary`, `POST /fixed-expenses` e `PATCH /fixed-expenses/:id` aceitam `debitCardId` opcional para despesas (rejeitado em receitas e incompatível com `cardId` em despesas fixas).
+
+## Débito automático em despesas fixas
+
+`POST /fixed-expenses` e `PATCH /fixed-expenses/:id` aceitam `autoDebitEnabled` (`boolean`, padrão `false`) e `autoDebitMethod` (`AUTOMATIC_PIX | DEBIT | CREDIT | null`). Quando ativado:
+
+- `AUTOMATIC_PIX`: sem `cardId` e sem `debitCardId`; cria `Transaction` (`EXPENSE`) + `CalendarReceipt` na data de vencimento.
+- `DEBIT`: sem `cardId`, `debitCardId` opcional; cria `Transaction` (`EXPENSE`) + `CalendarReceipt` propagando `debitCardId`.
+- `CREDIT`: exige `cardId` ativo, sem `debitCardId`; cria `CardPurchase` + `CardInstallment` sem afetar o saldo até o pagamento da fatura.
+
+O processamento idempotente (`FixedExpenseAutoDebitService`) executa sob demanda nas leituras/sincronizações (`fixed-expenses`, `notifications`, `calendar`, `dashboard`), isola falhas por despesa (`lastAutoDebitFailedDueDate`, `lastAutoDebitFailureReason`), respeita cancelamentos/estornos do ciclo (`autoDebitSkippedDueDate`), suprime `OVERDUE`, envia lembrete prévio `INFO` e emite `AUTO_DEBIT_SUCCEEDED` / `AUTO_DEBIT_FAILED` deduplicados via `NotificationDelivery`. Eventos do calendário incluem `autoDebitEnabled` e `autoDebitMethod`.
