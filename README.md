@@ -17,6 +17,10 @@ O projeto Vercel `my-finances-unificado` usa **Services** com a raiz deste repos
 
 O GitHub está conectado à Vercel. Cada push na `main` gera um deployment de produção dos dois serviços; pushes em outras branches geram Previews. Para novas funcionalidades, crie uma branch a partir de `main`, altere `apps/web` e/ou `apps/api`, execute os testes afetados e abra um PR para `main`. Também é possível publicar manualmente com `vercel deploy --prod` a partir da raiz, após confirmar o projeto com `vercel project inspect --non-interactive`.
 
+## Versionamento e releases
+
+Cada pull request integrado à `main` publica automaticamente uma tag `vX.Y.Z` e uma [release no GitHub](https://github.com/Lucalopezz/MyFinances/releases) usando versionamento semântico a partir de Conventional Commits. Consulte o [guia de versionamento](docs/versionamento.md) para as regras de incremento e o fluxo completo.
+
 **Atenção aos Previews:** a configuração atual usa o mesmo MongoDB da produção. Cadastro, edição, remoção e testes de escrita em Preview afetam dados reais. Use um banco separado antes de testar alterações destrutivas ou migrações. O build executa `prisma generate`, mas não executa `prisma db push`; mudanças de schema exigem preparação e backup próprios.
 
 ## Exportações
