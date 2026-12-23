@@ -60,7 +60,7 @@ Pré-requisitos: Node.js com npm e a API MyFinances configurada.
 2. Copie o exemplo de configuração:
 
    ```bash
-   cp env.exemple .env
+   cp .env.example .env
    ```
 
    Configure a URL da API no servidor Next.js:
@@ -111,6 +111,6 @@ O script legado `npm run lint` usa `next lint` e não possui configuração func
 │   ├── providers/        # Providers da aplicação
 │   ├── schemas/          # Schemas Zod
 │   └── utils/            # Formatadores e utilitários
-├── env.exemple
+├── .env.example
 └── package.json
 ```
