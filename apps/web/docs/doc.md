@@ -17,7 +17,7 @@ Documentação técnica do front-end do MyFinances. O projeto é uma aplicação
 
 ## Configuração
 
-Crie um arquivo `.env` com base em `env.exemple`:
+Crie um arquivo `.env` com base em `.env.example`:
 
 ```env
 BACKEND_URL=http://localhost:3001
