@@ -14,6 +14,12 @@ export const UpdateUserSchema = z
         message: 'O nome de usuário deve ter no máximo 50 caracteres.',
       })
       .optional(),
+    emailNotificationsEnabled: z
+      .boolean({
+        invalid_type_error:
+          'A preferência de resumo diário por e-mail deve ser verdadeira ou falsa.',
+      })
+      .optional(),
   })
   .strict();
 

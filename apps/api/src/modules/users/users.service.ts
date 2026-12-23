@@ -88,7 +88,11 @@ export class UsersService {
     try {
       await this.findOneById(userId);
 
-      const userData: { name?: string; password?: string } = {};
+      const userData: {
+        name?: string;
+        password?: string;
+        emailNotificationsEnabled?: boolean;
+      } = {};
 
       if (updateUserDto?.name) {
         userData.name = updateUserDto.name;
@@ -98,6 +102,11 @@ export class UsersService {
         userData.password = await this.hashingService.hash(
           updateUserDto.password,
         );
+      }
+
+      if (typeof updateUserDto?.emailNotificationsEnabled === 'boolean') {
+        userData.emailNotificationsEnabled =
+          updateUserDto.emailNotificationsEnabled;
       }
 
       const updatedUser = await this.repository.updatePublic(userId, userData);

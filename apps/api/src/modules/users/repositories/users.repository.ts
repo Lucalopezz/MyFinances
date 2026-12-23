@@ -15,22 +15,46 @@ export class UsersRepository {
   create(data: { name: string; email: string; password: string }) {
     return this.prisma.user.create({
       data,
-      select: { id: true, name: true, email: true, createdAt: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        emailNotificationsEnabled: true,
+        createdAt: true,
+      },
     });
   }
 
   findPublic(id: string) {
     return this.prisma.user.findUnique({
       where: { id },
-      select: { id: true, name: true, email: true, createdAt: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        emailNotificationsEnabled: true,
+        createdAt: true,
+      },
     });
   }
 
-  updatePublic(id: string, data: { name?: string; password?: string }) {
+  updatePublic(
+    id: string,
+    data: {
+      name?: string;
+      password?: string;
+      emailNotificationsEnabled?: boolean;
+    },
+  ) {
     return this.prisma.user.update({
       where: { id },
       data,
-      select: { id: true, name: true, email: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        emailNotificationsEnabled: true,
+      },
     });
   }
 }

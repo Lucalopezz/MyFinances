@@ -14,8 +14,8 @@ export async function createTestDatabase() {
     throw new Error('Testes exigem MongoDB local explícito.');
   }
   url.pathname = `/myfinances_test_${randomBytes(12).toString('hex')}`;
-  // Com os novos índices do schema (DebitCard e Transaction.debitCardId), o
-  // prisma db push em replica set local pode ultrapassar 30s sob carga.
+  // Com os índices do schema (incluindo DailyEmailDigestDelivery), o
+  // prisma db push em replica set local pode ultrapassar 55s sob carga.
   await promisify(execFile)(
     process.execPath,
     [
@@ -24,7 +24,7 @@ export async function createTestDatabase() {
       'push',
       '--skip-generate',
     ],
-    { env: { ...process.env, DATABASE_URL: url.toString() }, timeout: 55000 },
+    { env: { ...process.env, DATABASE_URL: url.toString() }, timeout: 90000 },
   );
   const db = new PrismaClient({ datasourceUrl: url.toString() });
   try {

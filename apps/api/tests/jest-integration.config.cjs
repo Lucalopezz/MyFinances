@@ -5,5 +5,5 @@ module.exports = {
     '<rootDir>/tests/setup-env.cjs',
     '<rootDir>/tests/setup-database.cjs',
   ],
-  testTimeout: 60000,
+  testTimeout: 120000,
 };
