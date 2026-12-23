@@ -1,0 +1,43 @@
+name: Resumo diário por e-mail
+
+on:
+  # Executa todos os dias às 11:00 UTC (08:00 no horário de Brasília).
+  schedule:
+    - cron: '0 11 * * *'
+  # Permite disparo manual pela aba Actions para testar a integração sem esperar o horário agendado.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-email-digest
+  cancel-in-progress: false
+
+jobs:
+  dispatch-daily-digest:
+    name: Disparar resumo diário discreto
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Validar segredo de agendamento e acionar endpoint interno
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "Erro: defina o secret CRON_SECRET em Settings > Secrets and variables > Actions." >&2
+            exit 1
+          fi
+
+          BASE_URL="${APP_URL:-https://my-finances-front.vercel.app}"
+          BASE_URL="${BASE_URL%/}"
+
+          echo "Acionando resumo diário em ${BASE_URL}/api/cron/daily-email-digest..."
+          curl --silent --show-error --fail-with-body \
+            --max-time 60 \
+            --request POST \
+            --header "Authorization: Bearer ${CRON_SECRET}" \
+            "${BASE_URL}/api/cron/daily-email-digest"
+          echo ""
