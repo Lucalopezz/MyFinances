@@ -123,4 +123,51 @@ describe('DailyEmailDigestService', () => {
       summary.dayKey,
     );
   });
+
+  it('registra apenas códigos técnicos seguros no log de erro sem vazar e-mail ou mensagem bruta', async () => {
+    const {
+      service,
+      digestRepository,
+      notificationsRepository,
+      notificationSync,
+      emailProvider,
+    } = createHarness();
+
+    const warnSpy = jest
+      .spyOn((service as unknown as { logger: { warn: jest.Mock } }).logger, 'warn')
+      .mockImplementation(() => undefined);
+
+    digestRepository.findEligibleUsersBatch
+      .mockResolvedValueOnce([{ id: 'u1', email: 'privado@exemplo.com' }])
+      .mockResolvedValueOnce([]);
+    notificationSync.synchronize.mockResolvedValue(undefined);
+    notificationsRepository.findByUser.mockResolvedValueOnce([
+      {
+        read: false,
+        resolvedAt: null,
+        event: 'UPCOMING',
+        dueDateKey: '2026-12-25',
+        createdAt: new Date(),
+      },
+    ]);
+    digestRepository.claimDelivery.mockResolvedValueOnce(true);
+    digestRepository.markFailed.mockResolvedValue(undefined);
+
+    const smtpError = Object.assign(
+      new Error('Invalid login for privado@exemplo.com'),
+      { code: 'EAUTH', responseCode: 535, command: 'AUTH' },
+    );
+    emailProvider.send.mockRejectedValueOnce(smtpError);
+
+    const summary = await service.runDailyDigest();
+
+    expect(summary.failed).toBe(1);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    const loggedMessage = String(warnSpy.mock.calls[0][0]);
+    expect(loggedMessage).toContain('code=EAUTH');
+    expect(loggedMessage).toContain('responseCode=535');
+    expect(loggedMessage).toContain('command=AUTH');
+    expect(loggedMessage).not.toContain('privado@exemplo.com');
+    expect(loggedMessage).not.toContain('Invalid login');
+  });
 });
