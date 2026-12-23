@@ -20,6 +20,8 @@ function createEnv(directory, content) {
   console.log(`Configuração local criada: ${filePath}`);
 }
 
+const localCronSecret = randomBytes(32).toString('hex');
+
 createEnv(
   apiDirectory,
   [
@@ -47,14 +49,25 @@ createEnv(
     'EXPORT_STORAGE_PATH=./storage/exports-local',
     'TRANSACTION_EXPORT_BATCH_SIZE=50',
     '',
+    '# Resumo diário por e-mail (mantido em noop por padrão no ambiente local).',
+    `CRON_SECRET=${localCronSecret}`,
+    'EMAIL_PROVIDER=noop',
+    'EMAIL_FROM=MyFinances <avisos@myfinances.local>',
+    'APP_URL=http://localhost:3000',
+    '',
   ].join('\n'),
 );
 
 // No monorepositório, o frontend fica em apps/web. Ele recebe somente a URL
-// pública local da API, nunca os segredos usados para assinar ou ler os dados.
+// pública local da API e o segredo de cron local, nunca as chaves de JWT ou criptografia.
 if (existsSync(frontDirectory)) {
   createEnv(
     frontDirectory,
-    '# API local usada pelas chamadas de servidor.\nBACKEND_URL=http://127.0.0.1:3001\n',
+    [
+      '# API local usada pelas chamadas de servidor.',
+      'BACKEND_URL=http://127.0.0.1:3001',
+      `CRON_SECRET=${localCronSecret}`,
+      '',
+    ].join('\n'),
   );
 }

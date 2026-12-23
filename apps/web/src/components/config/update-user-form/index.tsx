@@ -21,6 +21,7 @@ import {
 
 import { CategoriesSettings } from "../categories";
 import { AccountCard } from "./account-card";
+import { EmailNotificationsCard } from "./email-notifications-card";
 import { NotificationsCard } from "./notifications-card";
 import { PreferencesCard } from "./preferences-card";
 
@@ -104,6 +105,11 @@ export default function UpdateUserForm({ user }: UpdateUserFormProps) {
             onSubmit={onSubmit}
             register={register}
             user={user}
+          />
+
+          <EmailNotificationsCard
+            initialEnabled={Boolean(user.emailNotificationsEnabled)}
+            userEmail={user.email}
           />
 
           <PreferencesCard

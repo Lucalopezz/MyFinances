@@ -101,7 +101,7 @@ Resposta:
 
 ### `GET /user/get-one`
 
-Protegida. Retorna o usuário autenticado.
+Protegida. Retorna o usuário autenticado, incluindo `emailNotificationsEnabled` (padrão `false`).
 
 Entrada: não possui body.
 
@@ -112,20 +112,22 @@ Resposta:
   "id": "64f000000000000000000001",
   "name": "Lucas Lopes",
   "email": "lucas@email.com",
+  "emailNotificationsEnabled": false,
   "createdAt": "2026-07-06T12:00:00.000Z"
 }
 ```
 
 ### `PATCH /user/update`
 
-Protegida. Atualiza nome e/ou senha.
+Protegida. Atualiza nome, senha e/ou a preferência `emailNotificationsEnabled` (booleano).
 
 Entrada:
 
 ```json
 {
   "name": "Lucas Atualizado",
-  "password": "novaSenha123"
+  "password": "novaSenha123",
+  "emailNotificationsEnabled": true
 }
 ```
 
@@ -137,7 +139,8 @@ Resposta:
   "user": {
     "id": "64f000000000000000000001",
     "name": "Lucas Atualizado",
-    "email": "lucas@email.com"
+    "email": "lucas@email.com",
+    "emailNotificationsEnabled": true
   }
 }
 ```
@@ -782,6 +785,12 @@ Resposta:
   "userId": "64f000000000000000000001"
 }
 ```
+
+### `GET|POST /api/cron/daily-email-digest` (proxy Next.js) → `POST /internal/jobs/daily-email-digest` (API)
+
+Endpoint de agendamento protegido por `Authorization: Bearer <CRON_SECRET>` (comparado em tempo constante; não usa cookie de sessão nem JWT). O handler Next valida `CRON_SECRET` e encaminha a chamada para `POST ${getServerBackendUrl()}/internal/jobs/daily-email-digest` usando `BACKEND_INTERNAL_URL` na Vercel, com `Cache-Control: no-store`.
+
+Acionado diariamente pelo workflow `.github/workflows/daily-email-digest.yml` (e manualmente via `workflow_dispatch`). Retorna `200` com o resumo numérico (`dayKey`, `provider`, `evaluated`, `sent`, `skippedNoAlerts`, `skippedAlreadySent`, `failed`), `401` sem credencial válida, `503` sem `CRON_SECRET` configurado e `502` em erro de comunicação com a API.
 
 ---
 

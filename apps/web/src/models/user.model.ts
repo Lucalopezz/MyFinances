@@ -4,6 +4,7 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  emailNotificationsEnabled?: boolean;
   createdAt: Date;
 }
 
@@ -29,6 +30,7 @@ export const updateUserSchema = z
       if (typeof val === "string" && val.trim() === "") return undefined;
       return val;
     }, z.string().optional()),
+    emailNotificationsEnabled: z.boolean().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.password !== undefined) {

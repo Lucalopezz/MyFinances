@@ -9,13 +9,14 @@ datasource db {
 }
 
 model User {
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  email     String   @unique
-  password  String
-  name      String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  reservationRevision Int? @default(0)
+  id                        String   @id @default(auto()) @map("_id") @db.ObjectId
+  email                     String   @unique
+  password                  String
+  name                      String
+  emailNotificationsEnabled Boolean  @default(false)
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+  reservationRevision       Int?     @default(0)
 }
 
 model Transaction {
@@ -244,6 +245,29 @@ model NotificationSyncState {
   lastCheckedAt DateTime
   dayKey        String
   revision      Int      @default(0)
+}
+
+enum DailyEmailDigestStatus {
+  PROCESSING
+  SENT
+  FAILED
+}
+
+// Recibo único por usuário e dia civil (America/Sao_Paulo): garante no máximo
+// 1 resumo diário enviado por pessoa por dia, mesmo sob execuções concorrentes.
+model DailyEmailDigestDelivery {
+  id                String                 @id @default(auto()) @map("_id") @db.ObjectId
+  userId            String                 @db.ObjectId
+  dayKey            String
+  status            DailyEmailDigestStatus @default(PROCESSING)
+  notificationCount Int                    @default(0)
+  provider          String
+  sentAt            DateTime?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  @@unique([userId, dayKey])
+  @@index([dayKey, status])
 }
 
 enum NotificationEvent {

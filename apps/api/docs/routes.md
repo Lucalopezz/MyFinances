@@ -77,7 +77,7 @@ Resposta:
 
 ### `GET /user/get-one`
 
-Protegida. Retorna o usuário autenticado.
+Protegida. Retorna o usuário autenticado, incluindo `emailNotificationsEnabled` (padrão `false`).
 
 Entrada: não possui body.
 
@@ -88,20 +88,22 @@ Resposta:
   "id": "64f000000000000000000001",
   "name": "Lucas Lopes",
   "email": "lucas@email.com",
+  "emailNotificationsEnabled": false,
   "createdAt": "2026-07-06T12:00:00.000Z"
 }
 ```
 
 ### `PATCH /user/update`
 
-Protegida. Atualiza nome e/ou senha.
+Protegida. Atualiza nome, senha e/ou a preferência `emailNotificationsEnabled` (booleano).
 
 Entrada:
 
 ```json
 {
   "name": "Lucas Atualizado",
-  "password": "novaSenha123"
+  "password": "novaSenha123",
+  "emailNotificationsEnabled": true
 }
 ```
 
@@ -113,7 +115,8 @@ Resposta:
   "user": {
     "id": "64f000000000000000000001",
     "name": "Lucas Atualizado",
-    "email": "lucas@email.com"
+    "email": "lucas@email.com",
+    "emailNotificationsEnabled": true
   }
 }
 ```
@@ -675,6 +678,26 @@ Resposta:
   "read": true,
   "createdAt": "2026-07-06T12:00:00.000Z",
   "userId": "64f000000000000000000001"
+}
+```
+
+### `POST /internal/jobs/daily-email-digest`
+
+Rota interna de agendamento, protegida exclusivamente por `Authorization: Bearer <CRON_SECRET>` (comparado em tempo constante; não aceita JWT de usuário). Retorna `503` se `CRON_SECRET` não estiver definido no ambiente e `401` em credencial ausente/inválida. Responde com `Cache-Control: no-store`.
+
+Percorre em lotes os usuários com `emailNotificationsEnabled: true`, sincroniza recorrências, débitos automáticos e notificações, consolida apenas as contagens de avisos relevantes (sem nomes de despesas, cartões ou valores), deduplica o envio do dia pelo recibo único `(userId, dayKey)` e dispara no máximo 1 e-mail discreto por pessoa por dia via o provedor configurado em `EMAIL_PROVIDER` (`noop`, `smtp` ou `resend`).
+
+Resposta (`201`):
+
+```json
+{
+  "dayKey": "2026-12-23",
+  "provider": "smtp",
+  "evaluated": 3,
+  "sent": 1,
+  "skippedNoAlerts": 1,
+  "skippedAlreadySent": 1,
+  "failed": 0
 }
 ```
 

@@ -53,6 +53,7 @@ import {
   getTotalBalance,
 } from "@/actions/transaction/search-transactions";
 import { loginAction } from "@/actions/login/login-action";
+import { updateEmailNotificationsAction } from "@/actions/user/update-user-action";
 import { getUser } from "@/actions/user/user";
 
 const cookie = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn() }));
@@ -550,5 +551,24 @@ describe("Contratos de transações e autenticação", () => {
       type: "EXPENSE",
       debitCardId: "64f000000000000000000051",
     });
+  });
+
+  it("atualiza opt-in do resumo diário por e-mail via PATCH /user/update e revalida cache", async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ id: "u1", emailNotificationsEnabled: true }),
+    );
+
+    const result = await updateEmailNotificationsAction(true);
+
+    expect(result).toEqual({ ok: true, data: true });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://backend.test/user/update",
+      expect.objectContaining({
+        method: "PATCH",
+        body: JSON.stringify({ emailNotificationsEnabled: true }),
+      }),
+    );
+    expect(revalidateTag).toHaveBeenCalledWith("get-user");
+    expect(revalidatePath).toHaveBeenCalledWith("/config");
   });
 });
