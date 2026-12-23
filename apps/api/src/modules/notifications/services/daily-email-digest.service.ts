@@ -127,18 +127,46 @@ export class DailyEmailDigestService {
 
       await this.digestRepository.markSent(user.id, today, new Date());
       summary.sent++;
-    } catch {
+    } catch (error) {
       if (claimed) {
         // Libera o recibo como FAILED para permitir nova tentativa no mesmo dia.
         await this.digestRepository
           .markFailed(user.id, today)
           .catch(() => undefined);
       }
-      // Nunca registra e-mail do usuário nem payload financeiro nos logs.
+      // Registra apenas metadados técnicos (ex.: EAUTH/535/ETIMEDOUT), nunca e-mail nem mensagem bruta.
+      const diagnostic = extractSafeErrorDiagnostic(error);
       this.logger.warn(
-        `Falha ao processar resumo diário por e-mail (dayKey=${today}, provider=${this.emailProvider.name}).`,
+        `Falha ao processar resumo diário por e-mail (dayKey=${today}, provider=${this.emailProvider.name}, ${diagnostic}).`,
       );
       summary.failed++;
     }
   }
+}
+
+function extractSafeErrorDiagnostic(error: unknown): string {
+  if (!error || typeof error !== 'object') return 'diagnostic=unknown';
+  const record = error as {
+    name?: unknown;
+    code?: unknown;
+    responseCode?: unknown;
+    command?: unknown;
+  };
+  const parts: string[] = [];
+  if (typeof record.name === 'string' && record.name) {
+    parts.push(`name=${record.name}`);
+  }
+  if (typeof record.code === 'string' && record.code) {
+    parts.push(`code=${record.code}`);
+  }
+  if (
+    typeof record.responseCode === 'number' ||
+    typeof record.responseCode === 'string'
+  ) {
+    parts.push(`responseCode=${record.responseCode}`);
+  }
+  if (typeof record.command === 'string' && record.command) {
+    parts.push(`command=${record.command}`);
+  }
+  return parts.length > 0 ? parts.join(' ') : 'diagnostic=unknown';
 }
