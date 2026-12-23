@@ -33,6 +33,8 @@ As variáveis `DATABASE_URL`, `JWT_SECRET` e `FINANCIAL_DATA_ENCRYPTION_KEY` sã
 
 `BACKEND_INTERNAL_URL` é injetada automaticamente pela Vercel no front. `BACKEND_URL` serve como fallback local. `REDIS_URL`, `EXPORT_STORAGE_PATH`, `PORT` e `FRONTEND_URL` não são necessários no deployment da Vercel. Não use `NEXT_PUBLIC_*` para segredos.
 
+Para o resumo diário discreto por e-mail (opcional, com opt-in por usuário em `/config`), configure `CRON_SECRET` (no projeto Vercel e no secret do GitHub Actions), `EMAIL_PROVIDER` (`noop` por padrão; `smtp` ou `resend` em produção), `EMAIL_FROM`, `APP_URL` e as credenciais do provedor (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` ou `RESEND_API_KEY`). Veja os detalhes técnicos em [arquitetura do resumo diário por e-mail](docs/resumo-diario-email-arquitetura.md).
+
 ## Desenvolvimento local
 
 Cada app mantém seu próprio `package-lock.json`. Para iniciar os dois serviços, use terminais separados:
