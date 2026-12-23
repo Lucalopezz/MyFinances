@@ -17,25 +17,54 @@ describe('Infraestrutura de e-mail', () => {
   });
 
   describe('resolveEmailConfig', () => {
-    it('usa noop como padrão seguro quando EMAIL_PROVIDER não está definido', () => {
+    it('usa noop com fallbacks locais seguros quando EMAIL_PROVIDER não está definido', () => {
       const config = resolveEmailConfig({});
 
       expect(config.provider).toBe('noop');
       expect(config.from).toContain('no-reply@myfinances.local');
-      expect(config.appUrl).toBe('https://my-finances-front.vercel.app');
+      expect(config.appUrl).toBe('http://localhost:3000');
+
+      const withFrontendUrl = resolveEmailConfig({
+        FRONTEND_URL: 'http://localhost:3005/',
+      });
+      expect(withFrontendUrl.appUrl).toBe('http://localhost:3005');
     });
 
-    it('rejeita provedor desconhecido ou credenciais obrigatórias ausentes', () => {
+    it('rejeita provedor desconhecido ou variáveis obrigatórias ausentes em provedores reais', () => {
       expect(() =>
         resolveEmailConfig({ EMAIL_PROVIDER: 'sendgrid' }),
       ).toThrow(/EMAIL_PROVIDER inválido/);
 
       expect(() =>
-        resolveEmailConfig({ EMAIL_PROVIDER: 'smtp' }),
+        resolveEmailConfig({
+          EMAIL_PROVIDER: 'smtp',
+          SMTP_HOST: 'smtp.example.test',
+          APP_URL: 'https://app.example.test',
+        }),
+      ).toThrow(/EMAIL_FROM/);
+
+      expect(() =>
+        resolveEmailConfig({
+          EMAIL_PROVIDER: 'smtp',
+          SMTP_HOST: 'smtp.example.test',
+          EMAIL_FROM: 'MyFinances <avisos@example.test>',
+        }),
+      ).toThrow(/APP_URL/);
+
+      expect(() =>
+        resolveEmailConfig({
+          EMAIL_PROVIDER: 'smtp',
+          EMAIL_FROM: 'MyFinances <avisos@example.test>',
+          APP_URL: 'https://app.example.test',
+        }),
       ).toThrow(/SMTP_HOST/);
 
       expect(() =>
-        resolveEmailConfig({ EMAIL_PROVIDER: 'resend' }),
+        resolveEmailConfig({
+          EMAIL_PROVIDER: 'resend',
+          EMAIL_FROM: 'MyFinances <avisos@example.test>',
+          APP_URL: 'https://app.example.test',
+        }),
       ).toThrow(/RESEND_API_KEY/);
     });
 
@@ -86,6 +115,7 @@ describe('Infraestrutura de e-mail', () => {
       const config = resolveEmailConfig({
         EMAIL_PROVIDER: 'smtp',
         EMAIL_FROM: 'MyFinances <avisos@local.test>',
+        APP_URL: 'http://localhost:3000',
         SMTP_HOST: '127.0.0.1',
         SMTP_PORT: '1025',
         SMTP_SECURE: 'false',
@@ -127,6 +157,8 @@ describe('Infraestrutura de e-mail', () => {
       const smtpPass = ['test', 'only', 'credential'].join('-');
       const config = resolveEmailConfig({
         EMAIL_PROVIDER: 'smtp',
+        EMAIL_FROM: 'MyFinances <avisos@example.test>',
+        APP_URL: 'https://app.example.test',
         SMTP_HOST: 'smtp.example.test',
         SMTP_PORT: '465',
         SMTP_USER: 'mailer@example.test',
@@ -161,6 +193,7 @@ describe('Infraestrutura de e-mail', () => {
       const config = resolveEmailConfig({
         EMAIL_PROVIDER: 'resend',
         EMAIL_FROM: 'MyFinances <avisos@meudominio.com>',
+        APP_URL: 'https://app.example.test',
         RESEND_API_KEY: 're_live_secret',
       });
 
@@ -193,6 +226,8 @@ describe('Infraestrutura de e-mail', () => {
 
       const config = resolveEmailConfig({
         EMAIL_PROVIDER: 'resend',
+        EMAIL_FROM: 'MyFinances <avisos@meudominio.com>',
+        APP_URL: 'https://app.example.test',
         RESEND_API_KEY: 're_invalid',
       });
 

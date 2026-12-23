@@ -16,13 +16,17 @@ export interface EmailRuntimeConfig {
   };
 }
 
-const DEFAULT_FROM = 'MyFinances <no-reply@myfinances.local>';
-const DEFAULT_APP_URL = 'https://my-finances-front.vercel.app';
+// Fallbacks usados exclusivamente no modo `noop` (desenvolvimento local e testes)
+// para evitar exigir configuração de e-mail quando o envio externo está desligado.
+const NOOP_DEFAULT_FROM = 'MyFinances <no-reply@myfinances.local>';
+const NOOP_DEFAULT_APP_URL = 'http://localhost:3000';
 
 /**
  * Lê e normaliza a configuração de e-mail a partir de variáveis de ambiente.
- * O padrão seguro é 'noop', garantindo que ambientes locais e testes nunca
- * disparem e-mails reais sem configuração explícita.
+ * - O padrão seguro é `noop`, garantindo que dev, testes e Previews não enviem
+ *   e-mails reais sem configuração explícita.
+ * - Quando `EMAIL_PROVIDER` for `smtp` ou `resend`, `EMAIL_FROM` e `APP_URL`
+ *   passam a ser obrigatórios para evitar remetentes locais ou URLs incorretas.
  */
 export function resolveEmailConfig(
   env: NodeJS.ProcessEnv = process.env,
@@ -39,8 +43,27 @@ export function resolveEmailConfig(
   }
 
   const provider = rawProvider as EmailProviderName;
-  const from = env.EMAIL_FROM?.trim() || DEFAULT_FROM;
-  const appUrl = (env.APP_URL?.trim() || DEFAULT_APP_URL).replace(/\/+$/, '');
+  const rawFrom = env.EMAIL_FROM?.trim();
+  const rawAppUrl = env.APP_URL?.trim();
+
+  if (provider !== 'noop' && !rawFrom) {
+    throw new Error(
+      `EMAIL_FROM é obrigatório quando EMAIL_PROVIDER=${provider}.`,
+    );
+  }
+
+  if (provider !== 'noop' && !rawAppUrl) {
+    throw new Error(
+      `APP_URL é obrigatória quando EMAIL_PROVIDER=${provider}.`,
+    );
+  }
+
+  const from = rawFrom || NOOP_DEFAULT_FROM;
+  const appUrl = (
+    rawAppUrl ||
+    env.FRONTEND_URL?.trim() ||
+    NOOP_DEFAULT_APP_URL
+  ).replace(/\/+$/, '');
 
   const port = Number(env.SMTP_PORT || 465);
   const secure =
