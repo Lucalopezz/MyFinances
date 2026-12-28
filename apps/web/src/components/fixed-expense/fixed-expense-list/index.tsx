@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import type { FixedExpense } from "@/models/fixed-expense.model";
 import { TableCell, TableRow } from "@/components/ui/table";
 import {
@@ -26,34 +27,70 @@ import { formatCurrency, formatShortDate } from "@/utils/formatters";
 
 interface FixedExpenseListProps {
   fixedExpenses: FixedExpense[];
+  highlightedExpenseId?: string;
 }
 
-export function FixedExpenseList({ fixedExpenses }: FixedExpenseListProps) {
+export function FixedExpenseList({
+  fixedExpenses,
+  highlightedExpenseId,
+}: FixedExpenseListProps) {
+  const searchParams = useSearchParams();
+  const listContainerRef = useRef<HTMLDivElement>(null);
   const { deleteFixedExpense } = useDeleteFixedExpense();
   const { markAsPaid } = useMarkFixedExpenseAsPaid();
   const { data: debitCards = [] } = useDebitCards();
 
+  // `useSearchParams` garante atualização imediata quando o usuário já está em
+  // `/fixed-expenses` e clica em outra notificação no sino; `highlightedExpenseId`
+  // serve como fallback inicial do Server Component e de testes isolados.
+  const activeHighlightId =
+    searchParams?.get("highlight") ?? highlightedExpenseId ?? null;
+
+  useEffect(() => {
+    if (!activeHighlightId || !listContainerRef.current) return;
+
+    const matches = Array.from(
+      listContainerRef.current.querySelectorAll<HTMLElement>(
+        '[data-highlighted="true"]',
+      ),
+    );
+    if (matches.length === 0) return;
+
+    // A lista monta desktop e mobile juntos; prioriza o elemento efetivamente visível.
+    const visibleTarget =
+      matches.find((element) => element.offsetParent !== null) ?? matches[0];
+    visibleTarget.scrollIntoView?.({ behavior: "smooth", block: "center" });
+  }, [activeHighlightId, fixedExpenses.length]);
+
   return (
-    <ResponsiveList
-      items={fixedExpenses}
-      getKey={getFixedExpenseKey}
-      renderDesktopRow={(expense) => (
-        <DesktopFixedExpenseRow
-          expense={expense}
-          debitCards={debitCards}
-          deleteAction={deleteFixedExpense}
-          markAsPaidAction={markAsPaid}
-        />
-      )}
-      renderMobileCard={(expense) => (
-        <MobileFixedExpenseCard
-          expense={expense}
-          debitCards={debitCards}
-          deleteAction={deleteFixedExpense}
-          markAsPaidAction={markAsPaid}
-        />
-      )}
-    />
+    <div ref={listContainerRef}>
+      <ResponsiveList
+        items={fixedExpenses}
+        getKey={getFixedExpenseKey}
+        renderDesktopRow={(expense) => (
+          <DesktopFixedExpenseRow
+            expense={expense}
+            debitCards={debitCards}
+            deleteAction={deleteFixedExpense}
+            markAsPaidAction={markAsPaid}
+            isHighlighted={Boolean(
+              activeHighlightId && expense.id === activeHighlightId,
+            )}
+          />
+        )}
+        renderMobileCard={(expense) => (
+          <MobileFixedExpenseCard
+            expense={expense}
+            debitCards={debitCards}
+            deleteAction={deleteFixedExpense}
+            markAsPaidAction={markAsPaid}
+            isHighlighted={Boolean(
+              activeHighlightId && expense.id === activeHighlightId,
+            )}
+          />
+        )}
+      />
+    </div>
   );
 }
 
@@ -62,6 +99,7 @@ function DesktopFixedExpenseRow({
   debitCards,
   deleteAction,
   markAsPaidAction,
+  isHighlighted,
 }: {
   expense: FixedExpense;
   debitCards: DebitCard[];
@@ -70,6 +108,7 @@ function DesktopFixedExpenseRow({
     id: string;
     isPaid: boolean;
   }) => Promise<unknown>;
+  isHighlighted: boolean;
 }) {
   const { categoryLabel } = useCategories();
   const debitCardBadge = formatDebitCardBadge(expense.debitCardId, debitCards);
@@ -79,9 +118,25 @@ function DesktopFixedExpenseRow({
   );
   const autoDebitFailed = hasActiveAutoDebitFailure(expense);
   return (
-    <TableRow className="border-b border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800">
-      <TableCell className="py-4 font-medium text-gray-900 dark:text-gray-100">
-        <div>{expense.name}</div>
+    <TableRow
+      data-highlighted={isHighlighted ? "true" : undefined}
+      className={
+        isHighlighted
+          ? "border-b border-blue-200 bg-blue-50/90 hover:bg-blue-100/80 ring-1 ring-inset ring-blue-300/80 transition-colors dark:border-blue-800/80 dark:bg-blue-950/50 dark:hover:bg-blue-950/70 dark:ring-blue-700/70"
+          : "border-b border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800"
+      }
+    >
+      <TableCell
+        className={`py-4 font-medium text-gray-900 dark:text-gray-100 ${
+          isHighlighted
+            ? "border-l-4 border-l-blue-600 pl-3 dark:border-l-blue-400"
+            : ""
+        }`}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <span>{expense.name}</span>
+          {isHighlighted && <HighlightedExpenseBadge />}
+        </div>
         {autoDebitBadge && (
           <span className="mt-0.5 block text-xs font-medium text-emerald-700 dark:text-emerald-400">
             {autoDebitBadge}
@@ -144,6 +199,7 @@ function MobileFixedExpenseCard({
   debitCards,
   deleteAction,
   markAsPaidAction,
+  isHighlighted,
 }: {
   expense: FixedExpense;
   debitCards: DebitCard[];
@@ -152,6 +208,7 @@ function MobileFixedExpenseCard({
     id: string;
     isPaid: boolean;
   }) => Promise<unknown>;
+  isHighlighted: boolean;
 }) {
   const { categoryLabel } = useCategories();
   const debitCardBadge = formatDebitCardBadge(expense.debitCardId, debitCards);
@@ -162,7 +219,18 @@ function MobileFixedExpenseCard({
   const autoDebitFailed = hasActiveAutoDebitFailure(expense);
   return (
     <MobileListCard
-      title={expense.name}
+      dataHighlighted={isHighlighted}
+      className={
+        isHighlighted
+          ? "border-blue-500 bg-blue-50/85 ring-2 ring-blue-500/35 transition-colors dark:border-blue-400 dark:bg-blue-950/45 dark:ring-blue-400/35"
+          : undefined
+      }
+      title={
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="truncate">{expense.name}</span>
+          {isHighlighted && <HighlightedExpenseBadge />}
+        </div>
+      }
       meta={`${expense.cardId ? "Renovação" : "Vencimento"}: ${formatShortDate(expense.dueDate)}${expense.cardId ? ` · ${expense.cardInstallments ?? 1} parcela(s) no cartão` : ""}${debitCardBadge ? ` · ${debitCardBadge}` : ""}`}
       amount={formatCurrency(expense.amount)}
       amountClassName="text-red-600 dark:text-red-400"
@@ -276,6 +344,18 @@ function FixedExpensePaymentBadge({ expense }: { expense: FixedExpense }) {
     );
   }
   return <StatusBadge tone="yellow">Pendente</StatusBadge>;
+}
+
+function HighlightedExpenseBadge() {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-2.5 py-0.5 text-xs font-medium text-white shadow-xs dark:bg-blue-500">
+      <span
+        className="size-1.5 rounded-full bg-white animate-pulse"
+        aria-hidden="true"
+      />
+      Em destaque
+    </span>
+  );
 }
 
 function getFixedExpenseKey(expense: FixedExpense) {

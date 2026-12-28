@@ -37,6 +37,31 @@ export function notificationResolutionLabel(
   return labels[notification.resolution ?? ""] ?? "Resolvida";
 }
 
+/**
+ * Resolve a rota de destino associada à notificação para navegação ao clicar.
+ * - Despesas fixas existentes abrem `/fixed-expenses?highlight=<id>` para
+ *   destacar exatamente o item correspondente.
+ * - Quando a despesa foi excluída (ou em avisos legados sem `sourceExpenseId`),
+ *   abre `/fixed-expenses` sem tentar destacar um registro inexistente.
+ * - Notificações sem origem mapeada retornam `null` (apenas marcam como lidas).
+ */
+export function resolveNotificationHref(
+  notification: NotificationInterface,
+): string | null {
+  if (notification.sourceExpenseId) {
+    if (notification.resolution === "EXPENSE_DELETED") {
+      return "/fixed-expenses";
+    }
+    return `/fixed-expenses?highlight=${encodeURIComponent(notification.sourceExpenseId)}`;
+  }
+
+  if (notification.event) {
+    return "/fixed-expenses";
+  }
+
+  return null;
+}
+
 export enum NotificationsType {
   ALERT = "ALERT",
   REMINDER = "REMINDER",

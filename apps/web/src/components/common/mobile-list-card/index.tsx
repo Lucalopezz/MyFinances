@@ -10,6 +10,8 @@ interface MobileListCardProps {
   footerLeft?: ReactNode;
   actions?: ReactNode;
   amountClassName?: string;
+  className?: string;
+  dataHighlighted?: boolean;
 }
 
 export function MobileListCard({
@@ -20,9 +22,17 @@ export function MobileListCard({
   footerLeft,
   actions,
   amountClassName,
+  className,
+  dataHighlighted,
 }: MobileListCardProps) {
   return (
-    <div className="rounded-lg border bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+    <div
+      data-highlighted={dataHighlighted ? "true" : undefined}
+      className={cn(
+        "rounded-lg border bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800",
+        className,
+      )}
+    >
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="truncate font-medium text-gray-900 dark:text-gray-100">
