@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Bell } from "lucide-react";
 import toast from "react-hot-toast";
 import {
@@ -18,6 +19,7 @@ import {
   NotificationsType,
   isUnreadNotification,
   notificationResolutionLabel,
+  resolveNotificationHref,
 } from "@/models/notification.model";
 import { formatTimeAgo } from "@/utils/formatters";
 import { resolveClientErrorMessage } from "@/lib/action-result";
@@ -36,6 +38,7 @@ const NotificationIcon = ({ type }: { type: NotificationsType }) => {
 };
 
 export const NotificationButton = () => {
+  const router = useRouter();
   const {
     data: notifications = [],
     isPending: isLoading,
@@ -46,16 +49,27 @@ export const NotificationButton = () => {
   const { markAsRead } = useMarkAsRead();
   const { markAllAsRead, isLoading: isMarkingAll } = useMarkAllAsRead();
 
-  async function handleNotificationClick(id: NotificationInterface["id"]) {
-    try {
-      await markAsRead(id);
-    } catch (error) {
-      toast.error(
-        resolveClientErrorMessage(
-          error,
-          "Não foi possível atualizar a notificação.",
-        ),
-      );
+  /**
+   * Ao clicar diretamente sobre a notificação:
+   * 1. Marca como lida em segundo plano caso ainda esteja aberta (não bloqueia o clique).
+   * 2. Se houver página de destino, fecha o popover e redireciona para o item destacado.
+   */
+  function handleNotificationClick(notification: NotificationInterface) {
+    if (isUnreadNotification(notification)) {
+      void markAsRead(notification.id).catch((error) => {
+        toast.error(
+          resolveClientErrorMessage(
+            error,
+            "Não foi possível atualizar a notificação.",
+          ),
+        );
+      });
+    }
+
+    const href = resolveNotificationHref(notification);
+    if (href) {
+      setIsOpen(false);
+      router.push(href);
     }
   }
 
@@ -126,55 +140,65 @@ export const NotificationButton = () => {
               </div>
             ) : notifications.length > 0 ? (
               <ul className="divide-y divide-gray-200 dark:divide-gray-700">
-                {notifications.map((notification) => (
-                  <li
-                    onClick={() =>
-                      isUnreadNotification(notification) &&
-                      handleNotificationClick(notification.id)
-                    }
-                    key={notification.id}
-                    className={`p-4 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors ${
-                      notification.read ? "opacity-60" : ""
-                    }`}
-                  >
-                    <div className="flex justify-between">
-                      <div className="flex-1">
-                        <p
-                          className={`${
-                            notification.read
-                              ? "text-gray-600 dark:text-gray-400"
-                              : "font-medium text-gray-900 dark:text-white"
-                          }`}
-                        >
-                          {notification.title}
+                {notifications.map((notification) => {
+                  const isInteractive =
+                    isUnreadNotification(notification) ||
+                    Boolean(resolveNotificationHref(notification));
+
+                  return (
+                    <li
+                      key={notification.id}
+                      className={notification.read ? "opacity-60" : ""}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleNotificationClick(notification)}
+                        className={`w-full p-4 text-left transition-colors ${
+                          isInteractive
+                            ? "cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700"
+                            : "cursor-default"
+                        }`}
+                      >
+                        <div className="flex justify-between">
+                          <div className="flex-1">
+                            <p
+                              className={`${
+                                notification.read
+                                  ? "text-gray-600 dark:text-gray-400"
+                                  : "font-medium text-gray-900 dark:text-white"
+                              }`}
+                            >
+                              {notification.title}
+                            </p>
+                            <p
+                              className={`${
+                                notification.read
+                                  ? "text-gray-500 dark:text-gray-500"
+                                  : "text-gray-600 dark:text-gray-300"
+                              }`}
+                            >
+                              {notification.message}
+                            </p>
+                            {notificationResolutionLabel(notification) && (
+                              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                {notificationResolutionLabel(notification)}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex flex-col items-end gap-2 ml-4">
+                            <NotificationIcon type={notification.type} />
+                            {isUnreadNotification(notification) && (
+                              <span className="w-2 h-2 bg-blue-500 rounded-full"></span>
+                            )}
+                          </div>
+                        </div>
+                        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                          {formatTimeAgo(notification.createdAt)}
                         </p>
-                        <p
-                          className={`${
-                            notification.read
-                              ? "text-gray-500 dark:text-gray-500"
-                              : "text-gray-600 dark:text-gray-300"
-                          }`}
-                        >
-                          {notification.message}
-                        </p>
-                        {notificationResolutionLabel(notification) && (
-                          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                            {notificationResolutionLabel(notification)}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex flex-col items-end gap-2 ml-4">
-                        <NotificationIcon type={notification.type} />
-                        {isUnreadNotification(notification) && (
-                          <span className="w-2 h-2 bg-blue-500 rounded-full"></span>
-                        )}
-                      </div>
-                    </div>
-                    <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                      {formatTimeAgo(notification.createdAt)}
-                    </p>
-                  </li>
-                ))}
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <div className="p-8 text-center text-gray-500">

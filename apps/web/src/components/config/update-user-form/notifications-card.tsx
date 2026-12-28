@@ -1,16 +1,17 @@
 "use client";
 
 import { type ReactNode, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import { Bell, CheckCircle2, CircleAlert, Clock3 } from "lucide-react";
 import toast from "react-hot-toast";
 
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   NotificationInterface,
   NotificationsType,
   isUnreadNotification,
   notificationResolutionLabel,
+  resolveNotificationHref,
 } from "@/models/notification.model";
 import {
   useGetNotifications,
@@ -45,6 +46,7 @@ export function NotificationsCard({
   compactMode,
   showReadNotifications,
 }: NotificationsCardProps) {
+  const router = useRouter();
   const {
     data: notifications = [],
     isPending: isLoading,
@@ -62,17 +64,32 @@ export function NotificationsCard({
   );
   const unreadCount = notifications.filter(isUnreadNotification).length;
 
-  async function handleMarkAsRead(id: NotificationInterface["id"]) {
-    try {
-      await markAsRead(id);
-      toast.success("Notificação marcada como lida");
-    } catch (error) {
-      toast.error(
-        resolveClientErrorMessage(
-          error,
-          "Não foi possível atualizar a notificação.",
-        ),
-      );
+  /**
+   * Reproduz o comportamento do sino no cabeçalho: clicar diretamente no card
+   * da notificação marca como lida (quando aberta) e redireciona para o item.
+   */
+  function handleNotificationClick(notification: NotificationInterface) {
+    const href = resolveNotificationHref(notification);
+
+    if (isUnreadNotification(notification)) {
+      void markAsRead(notification.id)
+        .then(() => {
+          if (!href) {
+            toast.success("Notificação marcada como lida");
+          }
+        })
+        .catch((error) => {
+          toast.error(
+            resolveClientErrorMessage(
+              error,
+              "Não foi possível atualizar a notificação.",
+            ),
+          );
+        });
+    }
+
+    if (href) {
+      router.push(href);
     }
   }
 
@@ -107,7 +124,7 @@ export function NotificationsCard({
               disabled={isMarkingAsRead}
               key={notification.id}
               notification={notification}
-              onMarkAsRead={handleMarkAsRead}
+              onSelect={handleNotificationClick}
             />
           ))}
         </ul>
@@ -135,58 +152,64 @@ function NotificationItem({
   compactMode,
   disabled,
   notification,
-  onMarkAsRead,
+  onSelect,
 }: {
   compactMode: boolean;
   disabled: boolean;
   notification: NotificationInterface;
-  onMarkAsRead: (id: NotificationInterface["id"]) => void;
+  onSelect: (notification: NotificationInterface) => void;
 }) {
+  const isInteractive =
+    isUnreadNotification(notification) ||
+    Boolean(resolveNotificationHref(notification));
+
   return (
-    <li
-      className={`rounded-md border border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-700/50 ${
-        compactMode ? "p-3" : "p-4"
-      } ${notification.read ? "opacity-75" : ""}`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge
-              variant="outline"
-              className={notificationTypeClassName[notification.type]}
-            >
-              {notificationTypeLabel[notification.type]}
-            </Badge>
-            <span className="text-xs text-gray-500 dark:text-gray-400">
-              {formatTimeAgo(notification.createdAt)}
-            </span>
-          </div>
-          <p className="font-medium text-gray-900 dark:text-gray-100">
-            {notification.title}
-          </p>
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            {notification.message}
-          </p>
-          {notificationResolutionLabel(notification) && (
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              {notificationResolutionLabel(notification)}
+    <li className={notification.read ? "opacity-75" : ""}>
+      <button
+        type="button"
+        disabled={disabled && isUnreadNotification(notification)}
+        onClick={() => onSelect(notification)}
+        className={`w-full rounded-md border border-gray-200 bg-gray-50 text-left transition-colors dark:border-gray-700 dark:bg-gray-700/50 ${
+          compactMode ? "p-3" : "p-4"
+        } ${
+          isInteractive
+            ? "cursor-pointer hover:border-blue-300 hover:bg-blue-50/40 dark:hover:border-blue-700 dark:hover:bg-blue-950/30"
+            : "cursor-default"
+        }`}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge
+                variant="outline"
+                className={notificationTypeClassName[notification.type]}
+              >
+                {notificationTypeLabel[notification.type]}
+              </Badge>
+              <span className="text-xs text-gray-500 dark:text-gray-400">
+                {formatTimeAgo(notification.createdAt)}
+              </span>
+            </div>
+            <p className="font-medium text-gray-900 dark:text-gray-100">
+              {notification.title}
             </p>
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              {notification.message}
+            </p>
+            {notificationResolutionLabel(notification) && (
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {notificationResolutionLabel(notification)}
+              </p>
+            )}
+          </div>
+          {isUnreadNotification(notification) && (
+            <span
+              className="mt-1.5 size-2 shrink-0 rounded-full bg-blue-500"
+              aria-hidden="true"
+            />
           )}
         </div>
-        {isUnreadNotification(notification) && (
-          <Button
-            aria-label="Marcar notificação como lida"
-            className="text-blue-600 hover:bg-blue-50 hover:text-blue-700 dark:text-blue-300 dark:hover:bg-blue-800/50 dark:hover:text-blue-200"
-            disabled={disabled}
-            onClick={() => onMarkAsRead(notification.id)}
-            size="icon"
-            type="button"
-            variant="ghost"
-          >
-            <CheckCircle2 className="size-4" />
-          </Button>
-        )}
-      </div>
+      </button>
     </li>
   );
 }

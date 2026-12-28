@@ -10,10 +10,12 @@ import { FixedExpenseList } from "../fixed-expense-list";
 
 interface FixedExpenseSummaryProps {
   fixedExpenses: FixedExpense[];
+  highlightedExpenseId?: string;
 }
 
 export function FixedExpenseSummary({
   fixedExpenses,
+  highlightedExpenseId,
 }: FixedExpenseSummaryProps) {
   // O cache mantém a última lista bem-sucedida quando a atualização falha.
   // isError acrescenta uma orientação pública e refetch permite nova leitura,
@@ -54,7 +56,10 @@ export function FixedExpenseSummary({
         ))}
       </div>
 
-      <FixedExpenseList fixedExpenses={currentFixedExpenses} />
+      <FixedExpenseList
+        fixedExpenses={currentFixedExpenses}
+        highlightedExpenseId={highlightedExpenseId}
+      />
     </div>
   );
 }
