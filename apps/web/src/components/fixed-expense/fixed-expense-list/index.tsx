@@ -133,10 +133,7 @@ function DesktopFixedExpenseRow({
             : ""
         }`}
       >
-        <div className="flex flex-wrap items-center gap-2">
-          <span>{expense.name}</span>
-          {isHighlighted && <HighlightedExpenseBadge />}
-        </div>
+        <div>{expense.name}</div>
         {autoDebitBadge && (
           <span className="mt-0.5 block text-xs font-medium text-emerald-700 dark:text-emerald-400">
             {autoDebitBadge}
@@ -225,12 +222,7 @@ function MobileFixedExpenseCard({
           ? "border-blue-500 bg-blue-50/85 ring-2 ring-blue-500/35 transition-colors dark:border-blue-400 dark:bg-blue-950/45 dark:ring-blue-400/35"
           : undefined
       }
-      title={
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="truncate">{expense.name}</span>
-          {isHighlighted && <HighlightedExpenseBadge />}
-        </div>
-      }
+      title={expense.name}
       meta={`${expense.cardId ? "Renovação" : "Vencimento"}: ${formatShortDate(expense.dueDate)}${expense.cardId ? ` · ${expense.cardInstallments ?? 1} parcela(s) no cartão` : ""}${debitCardBadge ? ` · ${debitCardBadge}` : ""}`}
       amount={formatCurrency(expense.amount)}
       amountClassName="text-red-600 dark:text-red-400"
@@ -344,18 +336,6 @@ function FixedExpensePaymentBadge({ expense }: { expense: FixedExpense }) {
     );
   }
   return <StatusBadge tone="yellow">Pendente</StatusBadge>;
-}
-
-function HighlightedExpenseBadge() {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-2.5 py-0.5 text-xs font-medium text-white shadow-xs dark:bg-blue-500">
-      <span
-        className="size-1.5 rounded-full bg-white animate-pulse"
-        aria-hidden="true"
-      />
-      Em destaque
-    </span>
-  );
 }
 
 function getFixedExpenseKey(expense: FixedExpense) {

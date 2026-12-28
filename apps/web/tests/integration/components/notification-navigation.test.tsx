@@ -248,9 +248,9 @@ describe("Navegação e destaque a partir de notificações", () => {
     const highlightedElements = container.querySelectorAll(
       '[data-highlighted="true"]',
     );
-    // Tanto a linha desktop quanto o card mobile recebem marcação de destaque.
+    // Tanto a linha desktop quanto o card mobile recebem destaque visual sem texto extra.
     expect(highlightedElements.length).toBe(2);
-    expect(screen.getAllByText("Em destaque").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText("Em destaque")).not.toBeInTheDocument();
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });
 });
